@@ -2563,3 +2563,87 @@ show it.
 
 **Textual reason.** Each item applies the plan §4 harness note for that control. They use the production components
 (H2, H3, H9) and the pack lines quoted there.
+
+## D-042 — F11 diagnosis accepted as an evaluator bug; watchdog fix (DECIDED)
+
+**Owner decision by Krishika**, 28 Nov 2026, on a Claude (claude.ai) review of the F11 diagnosis. Takes effect under
+D-008. Ayush's ratification is pending; it stays the single entry in AUDIT-READINESS.md. Recorded by Claude Code at
+Krishika's instruction. Verbatim:
+
+> "D-042 by Krishika, on Claude (claude.ai) review of the F11 diagnosis (evaluator bug, accepted):
+> 1. Quote the pack lines that define the per-step watchdog, the per-run budget and T (L334 and
+>    any others), then fix sandbox/sim.py, pair_runner.py and simulation.py so a hung step is
+>    recorded as the driver TIMEOUT L520 expects: start the per-run budget clock after the
+>    iverilog build completes (COMPILE is a separate stage), and if the pack sets both timers to T,
+>    check the step watchdog first. Cite the pack for every choice; stop and tell me if the pack
+>    contradicts this. Add a regression test: an infinite-loop step must give TIMEOUT, never
+>    DRIVER_SIM_ERROR.
+> 2. Because this changes audited evaluator code, rerun F18 on v1.3.7 and v1.3.6 in the pinned image
+>    and confirm with tools/diff_runs.py that no fixture status, category, actual or expected changes
+>    (timings may). If anything changes, stop and report.
+> 3. Rerun all controls (detached), then container tests. Update traceability, the DEV-005
+>    inventory and the assistance log. Commit (Claude Code author), push.
+> Report the F1–F17 table and the two F18 diffs."
+
+**The diagnosis (controls-20261128T191840Z, F11).** The infinite-loop driver's L334 timeout was 602.27 s (three
+calibration runs at the 120 s ceiling). Its null run ended with `simulator_error` / `TimeoutExpired` (DRIVER_SIM_ERROR),
+not `driver_watchdog` (TIMEOUT). `sandbox/sim.py` gave the per-run budget and the per-step watchdog the same T
+(A-043, item 9). The budget clock started before the iverilog build, and the step clock only when the hung step began.
+So the budget always reached T first, and a hung driver step could never be recorded as the watchdog. That held for
+every pair run (`pair_runner.py`, `simulation.py` pass the same T to both), not only for F11.
+
+**Pack lines.** v1.3.6 Protocol; the v1.3.7 Protocol lines are identical.
+> [02 L153] "Driver step watchdog expires | `DRIVER_WATCHDOG` | `WATCHDOG_TIMEOUT` | `WATCHDOG_TIMEOUT|phase=driver_step`; repair"
+
+> [02 L154] "Simulator error on RTL or null run | `DESIGN_HALT` | `EVALUATOR_INFRASTRUCTURE_FAILURE` | `SIMULATOR_ERROR|target=<RTL_OR_NULL>|class=<EXCEPTION_CLASS>`; halt design, repair evaluator and apply §7b; no model feedback"
+
+(So, before the fix, a hung driver step would have halted the design as an evaluator failure, with no model feedback,
+instead of the L153 `WATCHDOG_TIMEOUT` repair.)
+
+> [02 L229] "A wall-clock timeout is separate. A driver waiting for a ready/valid event runs to the cap; a Python loop that prevents clock progress may trigger the watchdog."
+
+> [02 L247] "It must parse, satisfy the API, compile, execute under the cycle cap/watchdog and pass the offline checker on the archived null trace."
+
+> [02 L333] "A wall-clock watchdog firing is `TIMEOUT`."
+
+> [02 L334] "Proposed timeout: `T_timeout = max(5 × median(null-netlist wall time over 3 runs for the same artifact/design), 2 seconds)`."
+
+> [02 L336] "A null run must complete within its watchdog for a mutant-run timeout to be interpreted."
+
+> [02 L520] "F11 | Cycle cap/timeout | Driver completes at cap vs watchdog fires | Cap is normal incomplete-driver termination; watchdog is timeout"
+
+The pack defines one wall-clock watchdog with one value T, and does not mention a separate per-run budget. The
+per-run limit and the per-step bound are the frozen item 9 (B3; `docs/fifo-frozen-values-proposal-DRAFT.md`: "a
+wall-clock limit on each simulation run (RTL or null). The per-`step` watchdog uses the same value"; D-006 "watchdog
+per run"). They stay frozen and unchanged. The implementation is in A-064.
+
+## A-064 — When the run's wall-clock limit starts, and what its expiry during a driver step is (DECIDED BY CLAUDE — owner review pending)
+
+**Question.** With one T applied per run and per step (B3), when does the per-run clock start, and what is recorded
+when the run limit expires while the driver's `step` is executing?
+
+**Decision (decided by Claude under standing delegation, owner review pending):**
+1. **The run clock starts after the design build** (owner-directed, D-042 item 1). L247 lists "compile" before
+   "execute under the cycle cap/watchdog", so the watchdog governs execution. The iverilog build is evaluator-side: a
+   failed build is a `simulator_error` (L154). It keeps its own limit of T. Note: the pack's `COMPILE_DRIVER` and
+   `COMPILE_CHECKER` stages (L149–L150) are the Python compile of the artifact files, not the iverilog build. The
+   support is L247's order, not those stage names.
+2. **The step watchdog is checked first** in each poll (owner-directed).
+3. **The run limit expiring while the heartbeat phase is `step` is the driver watchdog**: event `driver_watchdog`,
+   TIMEOUT (A-046), diagnostic `WATCHDOG_TIMEOUT|phase=driver_step` (L153). Items 1 and 2 alone do not achieve D-042's
+   required outcome. The run clock still starts before the hung step, by at least the cocotb start-up and the
+   earlier steps, so with equal T it still expires first. L333 settles the classification: the per-run limit is the
+   frozen wall-clock watchdog (B3), and "A wall-clock watchdog firing is `TIMEOUT`." L229 names the case: "a Python
+   loop that prevents clock progress may trigger the watchdog". B3's reason ("a single `step` that exceeds a whole
+   run's limit is necessarily a timeout") is the same reading.
+4. **Unchanged:** expiry in phase `import`/`factory` (A-037), and expiry in phase `sim` (the simulator and harness
+   between driver calls, where no artifact code is running), which stays `simulator_error`. The pack's watchdog
+   diagnostic exists only for `phase=driver_step` (L125: `PHASE` is `factory` or `step`).
+
+**Competing reading.** (b) L333 makes every wall-clock limit expiry TIMEOUT, including phase `sim`. Not chosen:
+during `sim` the time is spent by the evaluator's simulator, not by the artifact, and L153 has no diagnostic for it. A
+simulator hang is an evaluator-side failure (L154).
+
+**What changes.** A driver whose `step` never returns is recorded as TIMEOUT (truncated trace, no checker run,
+L328), never as DRIVER_SIM_ERROR. No frozen value, mask, pack text or control file changes. Calibration runs are
+unaffected (their outcomes are not used, A-043). Regression test: `tests/test_watchdog_timeout.py`.

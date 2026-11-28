@@ -52,7 +52,7 @@ def driver_run(driver_source: str, design: Mapping[str, Any], target: str, seed:
         raise ValueError(f"design materials lack {missing}")
     r = run_harness({"task": "simulate", "driver_source": driver_source, "seed": seed, "target": target,
                      "design": dict(design), "step_timeout_s": step_timeout_s, "budget_s": budget_s},
-                    timeout_s=budget_s + 20.0)
+                    timeout_s=2 * budget_s + 20.0)  # A-064: iverilog build (T) + run (T) + margin
     if r.timed_out or r.result is None:
         raise SimulationError(f"no result from the simulation container (timed_out={r.timed_out}, "
                               f"exit {r.returncode}): {r.stderr_tail[-300:]}")

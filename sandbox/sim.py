@@ -15,7 +15,7 @@ Implements, for one target (`rtl` or `null`):
 
 Toolchain (D-003): Icarus Verilog compiles the design; `vvp` runs it with the cocotb VPI
 library, which hosts `sim_cocotb.py` (the per-cycle loop). This process watches a
-heartbeat file and enforces the per-step watchdog and the overall budget.
+heartbeat file and enforces the per-step watchdog and the per-run limit (both T, item 9; A-064).
 
 The design materials (RTL/netlist sources, ports, reset sequence, cycle cap, safe-idle
 vector, legal-input predicate) come in the request. They are owner-written or still TO
@@ -85,10 +85,16 @@ def run(request: dict) -> dict:
     cmd_file.write_text(f"+timescale+{SCHEDULER['timescale']['value']}\n", encoding="ascii")
     vvp_file = work / "sim.vvp"
     budget_s = float(request["budget_s"])
-    started = time.monotonic()
 
-    build = subprocess.run(["iverilog", "-g2012", "-c", str(cmd_file), "-s", design["toplevel"], "-s", "openvef_waveform_dump", "-o", str(vvp_file),
-                            *files], capture_output=True, text=True, timeout=budget_s)
+    # A-064 item 1 (D-042): the iverilog build is evaluator-side and comes before execution (L247: "compile,
+    # execute under the cycle cap/watchdog"). It has its own limit of T; the run clock starts after it.
+    try:
+        build = subprocess.run(["iverilog", "-g2012", "-c", str(cmd_file), "-s", design["toplevel"], "-s",
+                                "openvef_waveform_dump", "-o", str(vvp_file), *files],
+                               capture_output=True, text=True, timeout=budget_s)
+    except subprocess.TimeoutExpired:
+        return _events({"kind": "simulator_error", "target": target, "exception_class": "TimeoutExpired",
+                        "detail": "iverilog build exceeded its limit"})
     if build.returncode != 0:
         # The design materials do not build: an evaluator-side simulator error (L154).
         return _events({"kind": "simulator_error", "target": target, "exception_class": "CalledProcessError",
@@ -125,23 +131,23 @@ def run(request: dict) -> dict:
     log = open(work / "vvp.log", "wb")
     proc = subprocess.Popen(["vvp", "-m", vpi_entry, str(vvp_file), "-fst"], cwd=str(work), env=env,
                             stdout=log, stderr=subprocess.STDOUT)
+    started = time.monotonic()  # A-064 item 1: the run clock starts after the build
     step_timeout = float(request["step_timeout_s"])
     while proc.poll() is None:
         time.sleep(POLL_S)
         phase, since = _read_heartbeat(heartbeat)
-        now = time.monotonic()
-        if phase == "step" and since is not None and time.time() - since > step_timeout:
-            proc.kill()
-            proc.wait()
-            return _truncated(rows_file, {"kind": "driver_watchdog"}, target)
-        if now - started > budget_s:
-            proc.kill()
-            proc.wait()
-            if phase in ("import", "factory"):
-                # A-037: no stage-map row for a driver import/factory that never returns.
-                return {"error": "A-037: driver import/factory exceeded the wall-clock limit", "scheduler": SCHEDULER}
-            return _truncated(rows_file, {"kind": "simulator_error", "target": target,
-                                          "exception_class": "TimeoutExpired"}, target)
+        step_elapsed = time.time() - since if phase == "step" and since is not None else None
+        expiry = _expiry(phase, step_elapsed, time.monotonic() - started, step_timeout, budget_s)
+        if expiry is None:
+            continue
+        proc.kill()
+        proc.wait()
+        if expiry == "A-037":
+            # A-037: no stage-map row for a driver import/factory that never returns.
+            return {"error": "A-037: driver import/factory exceeded the wall-clock limit", "scheduler": SCHEDULER}
+        if expiry["kind"] == "simulator_error":
+            expiry = dict(expiry, target=target)
+        return _truncated(rows_file, expiry, target)
     if not result_file.exists():
         # vvp ended without the loop's result: the simulator process failed.
         return _events({"kind": "simulator_error", "target": target, "exception_class": "CalledProcessError",
@@ -151,6 +157,27 @@ def run(request: dict) -> dict:
     result["scheduler"] = SCHEDULER
     result["waveform"] = _waveform(wave_file)
     return result
+
+
+def _expiry(phase, step_elapsed_s, run_elapsed_s, step_timeout_s, budget_s):
+    """Which limit, if any, ended the run at this poll (A-064, D-042).
+
+    Returns None (nothing expired), "A-037" (import/factory never returned), or the event to record.
+    2. The step watchdog is checked first.
+    3. The run limit expiring while the heartbeat phase is `step` is also the driver watchdog: the run limit is the
+       frozen wall-clock watchdog (item 9, B3), and "A wall-clock watchdog firing is `TIMEOUT`" (Protocol L333);
+       "a Python loop that prevents clock progress may trigger the watchdog" (L229); diagnostic
+       `WATCHDOG_TIMEOUT|phase=driver_step` (L153).
+    4. Expiry in phase `sim` (no artifact code running) stays an evaluator-side simulator error (L154)."""
+    if phase == "step" and step_elapsed_s is not None and step_elapsed_s > step_timeout_s:
+        return {"kind": "driver_watchdog"}
+    if run_elapsed_s <= budget_s:
+        return None
+    if phase == "step":
+        return {"kind": "driver_watchdog"}
+    if phase in ("import", "factory"):
+        return "A-037"
+    return {"kind": "simulator_error", "exception_class": "TimeoutExpired"}
 
 
 def _truncated(rows_file: Path, event: dict, target: str) -> dict:
