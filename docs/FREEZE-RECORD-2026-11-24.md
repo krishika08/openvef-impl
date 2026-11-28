@@ -120,6 +120,35 @@ The proposal file keeps its name and its "DRAFT" wording, and it is not edited i
 amendment, at this hash. Still **not** frozen: the L544 mutant export script, mutation modes and mutant population;
 `OUT_OF_BUDGET_COUNTEREXAMPLE` (L297) has no search beyond the cap and no frozen bound beyond it.
 
+### Addendum D-041 to Amendment D-037: memory limit of the Yosys/SAT container (Krishika, recorded 28 Nov 2026 UTC)
+
+Owner decision D-041 item 1 (Krishika, on a Claude (claude.ai) review; takes effect under D-008, Ayush's ratification
+pending as recorded in AUDIT-READINESS.md): "give the evaluator-side Yosys/SAT process its own memory limit of 1 GB. The
+256 MB limit for artifact (driver/checker) processes stays unchanged, as audited under D-015." Transcribed by Claude, who
+approved nothing. The D-037 values (N = 64, Yosys `sat`, 300 s solver timeout, 900 s wall-clock limit) and the D-037
+record file are unchanged; this addendum adds one frozen value beside them.
+
+| Value | Frozen | Where |
+|---|---|---|
+| EDA-container memory | `--memory=1g --memory-swap=1g` (1 GB, no swap beyond it) | `runner/eda-container.args`: the artifact-container flags with only these two lines changed |
+| Applies to | the harness task `yosys` only (the H5 bounded check), started with the fixed command `python -I /opt/openvef/harness.py --eda`, in which `sandbox/harness.py` refuses every other task | `src/openvef/eda.py` `run_yosys`; broker marker `OPENVEF_SANDBOX_REQUEST_EDA` |
+| Unchanged | artifact containers: `--memory=256m --memory-swap=256m` (`runner/artifact-container.args`, D-015) | — |
+
+**Timing, stated plainly.** Unlike D-037, this value was recorded **after** F5 had run: F5 was `ERROR` in
+`controls-20261128T165431Z` and `controls-20261128T171811Z`, because Yosys was killed at the 256 MB sandbox limit
+(L296 `UNDECIDED`). A hand reproduction outside any evidence run finished at 512 MB, 1 GB and 2 GB (163 s, within the
+frozen 300 s timeout). So the value was set with that resource diagnosis in view. It does not change N, the solver,
+the timeouts, the mask or any mutant, and it was not chosen by trial against the control's verdict.
+
+The runner reads `design/fifo/freeze/eda-memory-D-041.json` (`runner/run_controls.py` `eda_memory_settings`, called by
+`miter_settings`). Before every F4 or F5 run it re-checks the hash below and that the flags file sets the frozen
+value, and it stops with ERROR otherwise.
+
+| File | SHA-256 (frozen) |
+|---|---|
+| `runner/eda-container.args` | `0af466ddacbec24e7b7c13fc36423109accce1b0a0e2ebcfbbc2838fe245c0f1` |
+| `design/fifo/freeze/eda-memory-D-041.json` | `ddb45120eaf72830e53a220bec793588a4dd6a39f6ba1e2215d1684d23887191` |
+
 ## Not frozen by this record
 
 The first row below was written before D-010: the mask is now frozen by the amendments

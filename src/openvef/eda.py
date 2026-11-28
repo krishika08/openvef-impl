@@ -27,9 +27,10 @@ def icarus_compile(verilog: str, top: str) -> dict:
 
 
 def run_yosys(files: dict, scripts: list, timeout_s: float) -> dict:
-    """Run Yosys scripts on evaluator files (harness task `yosys`); `timeout_s` per script."""
+    """Run Yosys scripts on evaluator files (harness task `yosys`); `timeout_s` per script. Runs in the EDA
+    container (owner decision D-041, citing D-015: 1 GB, runner/eda-container.args); no artifact code runs there."""
     r = run_harness({"task": "yosys", "files": files, "scripts": scripts, "timeout_s": timeout_s},
-                    timeout_s * max(1, len(scripts)) + 60.0)
+                    timeout_s * max(1, len(scripts)) + 60.0, eda=True)
     if r.timed_out or r.result is None or "error" in r.result:
         raise SimulationError(f"yosys task failed: {r.result!r} {r.stderr_tail[-300:]}")
     return r.result

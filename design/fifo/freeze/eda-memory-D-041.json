@@ -1,0 +1,24 @@
+{
+  "record_id": "FREEZE-2026-11-28-D-041",
+  "status": "Owner freeze of the memory limit of the evaluator-side Yosys/SAT container, transcribed by Claude (Claude Opus 5.5, via Claude Code) at Krishika's instruction (D-041). Claude did not approve or sign anything. Addendum D-041 to Amendment D-037 in docs/FREEZE-RECORD-2026-11-24.md; design/fifo/freeze/miter-freeze-D-037.json is unchanged.",
+  "basis": "D-041 item 1, Krishika (owner), 28 Nov 2026, on a Claude (claude.ai) review: give the evaluator-side Yosys/SAT process its own memory limit of 1 GB; the 256 MB limit for artifact (driver/checker) processes stays unchanged, as audited under D-015. Takes effect under D-008; Ayush Kumar Singh's ratification is pending and recorded once, in docs/AUDIT-READINESS.md. Recorded after the F5 ERROR of controls-20261128T165431Z and controls-20261128T171811Z (Yosys killed at 256 MB), so the value was set with that diagnosis in view; it was not chosen by trial against the control's verdict.",
+  "pack_lines": {
+    "L296": "`UNDECIDED`: solver/resource limit prevents a classification.",
+    "L299": "N, solver and timeout are **TO FREEZE**."
+  },
+  "frozen_values": {
+    "eda_memory": "1g",
+    "eda_memory_swap": "1g",
+    "applies_to": "harness task yosys only (H5 bounded check), fixed command python -I /opt/openvef/harness.py --eda",
+    "unchanged": "artifact containers keep --memory=256m --memory-swap=256m (runner/artifact-container.args, D-015); the 300 s solver timeout and the 900 s wall-clock limit stay frozen by D-037"
+  },
+  "items": [
+    {
+      "id": "M2",
+      "item": "Memory limit of the EDA container (1 GB, no swap beyond it) and its flags file",
+      "refs": [
+        {"ref": "runner/eda-container.args", "sha256": "0af466ddacbec24e7b7c13fc36423109accce1b0a0e2ebcfbbc2838fe245c0f1"}
+      ]
+    }
+  ]
+}

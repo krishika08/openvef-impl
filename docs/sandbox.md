@@ -74,6 +74,7 @@ per-fixture results identical to run-20261123T195936Z.
 |---|---|---|
 | F18 runner: index/hash checks, all static stages, ledger, serializer, comparisons, evidence writing | runner container from the pinned image ([runner/runner-container.args](../runner/runner-container.args)) | pinned |
 | Each artifact execution (factory, checker invocation, later simulation) | a fresh artifact container from the same image ([runner/artifact-container.args](../runner/artifact-container.args)) | pinned |
+| Each Yosys/SAT bounded check (harness task `yosys`, H5; D-041) | a fresh EDA container from the same image ([runner/eda-container.args](../runner/eda-container.args)): the artifact flags with 1 GB memory; fixed command `python -I /opt/openvef/harness.py --eda` | pinned |
 | Host | [runner/run_f18_container.sh](../runner/run_f18_container.sh): bash only; builds the image, starts the runner, launches artifact containers on request | none |
 
 The runner container has no Docker access. When it needs an artifact execution it writes
@@ -115,7 +116,7 @@ container and removes it afterwards (`--rm`).
 | Identity and privileges | `--user=10001:10001` (also the image `USER`); `--cap-drop=ALL`; `--security-opt=no-new-privileges` | `test_non_root_no_capabilities_no_new_privileges`: uid/euid/gid 10001; `CapEff` and `CapPrm` are zero; `NoNewPrivs: 1` |
 | Environment variables | No host variables are passed; only `PYTHONHASHSEED=0`, `PYTHONDONTWRITEBYTECODE=1`, `PYTHONUNBUFFERED=1` and the image's own `PATH`/`HOME`/`HOSTNAME`/`LANG`/`GPG_KEY`/`PYTHON_*` | `test_environment_is_minimal` (it caught `PIP_*` variables leaking from the Dockerfile; now scoped to the build step) |
 | Processes | `--pids-limit=64`; `--ipc=none` | `test_pids_limit`: fork loop stops at the limit |
-| Memory, CPU, files | `--memory=256m --memory-swap=256m` (no swap); `--cpus=1`; `--ulimit nofile=64:64` | — (configuration only) |
+| Memory, CPU, files | `--memory=256m --memory-swap=256m` (no swap); `--cpus=1`; `--ulimit nofile=64:64`. The EDA container alone has `--memory=1g --memory-swap=1g` (D-041; see below) | `tests/test_eda_container.py` (flags differ only in memory; the harness refuses non-Yosys tasks with `--eda`) |
 | Wall-clock time | Host timeout (default 20 s per container). On expiry the launcher runs `docker kill` and `docker rm -f` by the container's unique name | `test_timeout_kills_and_removes_container`: a busy loop under a 4 s limit is reported as timed out, and no `openvef-*` container remains |
 | Simulator | Icarus Verilog and cocotb are installed (D-003) for the harness. Artifact code cannot reach them: `cocotb` is not on the import allow-list (static and runtime), and subprocess/`os` are not importable | `test_artifact_cannot_import_cocotb` |
 | Determinism | `PYTHONHASHSEED=0`, so `str`/`bytes` hashing (set iteration order) is the same in every run (A-036) | — |
@@ -128,6 +129,31 @@ artifact process enforces the same import allow-list for imports made by artifac
 §6 "Enforce the same import allow-list statically and at runtime"; see
 `sandbox/artifact_worker.py`). The seccomp filter and the container flags are what contain anything the static and
 runtime checks miss.
+
+### Evaluator-side EDA container (owner decision D-041, citing D-015)
+
+Owner decision D-041 item 1 (Krishika, 28 Nov 2026): "give the evaluator-side Yosys/SAT process its own memory limit
+of 1 GB. The 256 MB limit for artifact (driver/checker) processes stays unchanged, as audited under D-015. Yosys runs
+no artifact code, so isolation is not weakened".
+
+- **Why it was needed.** F5's bounded check (150,417 variables, 395,519 clauses) was killed at 256 MB
+  (`controls-20261128T165431Z`, `controls-20261128T171811Z`; L296 `UNDECIDED`).
+- **What changed.** `src/openvef/eda.py` `run_yosys` now runs in its own container class.
+  - Flags: [runner/eda-container.args](../runner/eda-container.args), identical to `artifact-container.args` except
+    `--memory=1g --memory-swap=1g`.
+  - Broker: the runner asks for it with `OPENVEF_SANDBOX_REQUEST_EDA` instead of `OPENVEF_SANDBOX_REQUEST`. The broker
+    then runs the fixed command `python -I /opt/openvef/harness.py --eda`; the runner still chooses neither the command,
+    the image nor the flags.
+- **Why isolation is not weakened (the D-015 argument).** D-015 confines artifact code to `sandbox/artifact_worker.py`,
+  which only the `factory`, `checker` and `simulate` tasks start. With `--eda`, `sandbox/harness.py` refuses every task
+  but `yosys` before reading any artifact field. The development launcher and `run_harness` also refuse an EDA request
+  for any other task. So no driver.py or checker.py code can run under the 1 GB limit, and every artifact container
+  keeps the audited 256 MB. Network, read-only root, uid, capabilities, pids, CPUs and tmpfs are unchanged.
+- **Frozen.** The value is frozen by Addendum D-041 to Amendment D-037 (`docs/FREEZE-RECORD-2026-11-24.md`;
+  `design/fifo/freeze/eda-memory-D-041.json`); F4 and F5 stop with ERROR if the flags file changes. The evidence record
+  lists `eda_container_flags` and `eda_command` under `sandbox`.
+- **Not re-audited.** This changes the sandbox configuration that the AI audits #1–#5 reviewed (D-023); it has not been
+  audited since.
 
 ## Harness and integrity guard
 

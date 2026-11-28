@@ -10,6 +10,9 @@
 # on stdin, and writes back exactly one line on the runner's stdin:
 #     OPENVEF_SANDBOX_REPLY TIMEOUT
 #     OPENVEF_SANDBOX_REPLY DONE <exit code> <base64 stdout> <base64 stderr tail>
+# D-041 (citing D-015): a line OPENVEF_SANDBOX_REQUEST_EDA <timeout_seconds> <base64 request JSON> starts the
+# evaluator-side EDA container instead (runner/eda-container.args, 1 GB) with the fixed command
+# `python -I /opt/openvef/harness.py --eda`, in which the harness runs only the Yosys task; the reply is the same.
 # The broker never interprets results. On timeout it kills and removes the container by
 # its unique name. The runner cannot choose the command, image or flags.
 #
@@ -97,6 +100,10 @@ ARTIFACT_ARGS_FILE="$REPO/runner/artifact-container.args"
 artifact_flags() {  # artifact_flags <name>
   read_args "$ARTIFACT_ARGS_FILE" | sed -e "s|{HARNESS_DIR}|$HARNESS_DIR|g" -e "s|{NAME}|$1|g"
 }
+EDA_ARGS_FILE="$REPO/runner/eda-container.args"
+eda_flags() {  # eda_flags <name>  (D-041)
+  read_args "$EDA_ARGS_FILE" | sed -e "s|{HARNESS_DIR}|$HARNESS_DIR|g" -e "s|{NAME}|$1|g"
+}
 
 # Identity passed to the runner for its evidence record (the runner computes the
 # interpreter, toolchain and source hashes itself, inside the container).
@@ -113,6 +120,7 @@ ENV_ARGS=(
   "--env=OPENVEF_DOCKERFILE_SHA256=$(sha256sum "$REPO/sandbox/Dockerfile" | cut -c1-64)"
   "--env=OPENVEF_RUNNER_FLAGS_B64=$(printf '%s\n' "${RUNNER_FLAGS[@]}" | b64)"
   "--env=OPENVEF_ARTIFACT_FLAGS_B64=$(artifact_flags '<name>' | b64)"
+  "--env=OPENVEF_EDA_FLAGS_B64=$(eda_flags '<name>' | b64)"
   "--env=OPENVEF_BROKER_SHA256=$(sha256sum "${BASH_SOURCE[0]}" | cut -c1-64)"
   "--env=OPENVEF_HOST_ARGV_B64=$HOST_ARGV_B64"
   "--env=OPENVEF_HOST_CWD=$HOST_CWD"
@@ -121,14 +129,18 @@ ENV_ARGS=(
 )
 
 # --- broker ------------------------------------------------------------------------
-run_artifact() {  # run_artifact <timeout_s> <b64 request>  -> prints one reply line
-  local t=$1 req=$2 name out err rc
+run_artifact() {  # run_artifact <timeout_s> <b64 request> [eda]  -> prints one reply line
+  local t=$1 req=$2 class=${3:-artifact} name out err rc
   name="openvef-$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
   out=$(mktemp); err=$(mktemp)
-  local -a flags
-  mapfile -t flags < <(artifact_flags "$name")
+  local -a flags cmd
+  if [ "$class" = eda ]; then  # D-041: EDA container, fixed command with --eda (Yosys task only)
+    mapfile -t flags < <(eda_flags "$name"); cmd=(python -I /opt/openvef/harness.py --eda)
+  else
+    mapfile -t flags < <(artifact_flags "$name"); cmd=(python -I /opt/openvef/harness.py)
+  fi
   set +e
-  printf '%s' "$req" | base64 -d | timeout "$t" docker run "${flags[@]}" "$TAG" python -I /opt/openvef/harness.py \
+  printf '%s' "$req" | base64 -d | timeout "$t" docker run "${flags[@]}" "$TAG" "${cmd[@]}" \
     >"$out" 2>"$err"
   rc=$?
   set -e
@@ -155,6 +167,11 @@ while IFS= read -r line <&"${RUNNER[0]}"; do
       read -r _ t req <<<"$line"
       [[ "$t" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "bad timeout from runner" >&2; exit 2; }
       run_artifact "$t" "$req" >&"$RUNNER_IN"
+      ;;
+    "OPENVEF_SANDBOX_REQUEST_EDA "*)
+      read -r _ t req <<<"$line"
+      [[ "$t" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "bad timeout from runner" >&2; exit 2; }
+      run_artifact "$t" "$req" eda >&"$RUNNER_IN"
       ;;
     *) printf '%s\n' "$line" ;;
   esac

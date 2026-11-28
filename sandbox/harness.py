@@ -211,8 +211,21 @@ TASKS = {"factory": task_factory, "checker": task_checker, "simulate": task_simu
          "interface": task_interface, "yosys": task_yosys, "icarus": task_icarus}
 
 
+# D-041 (citing D-015): the EDA container (runner/eda-container.args, 1 GB) starts this harness with the fixed
+# argument `--eda`. In that mode only the evaluator-only Yosys task runs, so no artifact code (factory, checker or
+# simulate, which start artifact_worker.py) can run under the larger memory limit.
+EDA_ARG = "--eda"
+EDA_TASKS = ("yosys",)
+
+
 def main() -> None:
+    eda_mode = sys.argv[1:] == [EDA_ARG]
+    if sys.argv[1:] and not eda_mode:
+        sys.exit(f"unknown harness arguments {sys.argv[1:]!r}")
     request = json.loads(sys.stdin.read())
+    if eda_mode and request.get("task") not in EDA_TASKS:
+        emit({"error": f"task {request.get('task')!r} refused in the EDA container (D-041): only {list(EDA_TASKS)}"})
+        return
     try:
         result = TASKS[request["task"]](request)
     except ArtifactHostError as exc:

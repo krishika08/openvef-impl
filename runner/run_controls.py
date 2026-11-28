@@ -272,6 +272,10 @@ F5_DRIVER = "drivers/reference_driver.py"
 # greater than the design cycle cap" -- N is the cap itself, in the same unit (driver cycles after reset release).
 MITER_FREEZE_RECORD = "design/fifo/freeze/miter-freeze-D-037.json"
 MITER_STATUS = "FROZEN under D-037 (Protocol L299); record design/fifo/freeze/miter-freeze-D-037.json"
+# Owner decision D-041 (citing D-015): the Yosys/SAT task runs in its own EDA container with 1 GB
+# (runner/eda-container.args); artifact containers keep 256 MB. Frozen by Addendum D-041 to Amendment D-037.
+EDA_FREEZE_RECORD = "design/fifo/freeze/eda-memory-D-041.json"
+EDA_ARGS_REL = "runner/eda-container.args"
 
 
 class MiterFreezeError(RuntimeError):
@@ -290,7 +294,24 @@ def miter_settings(cycle_cap: int) -> dict:
         raise MiterFreezeError(f"L293: frozen N {fv['N']['cycles']} is not the design cycle cap {cycle_cap}")
     return {"N": fv["N"]["cycles"], "solver": fv["solver"], "solver_timeout_s": fv["solver_timeout_s"],
             "wall_timeout_s": fv["wall_timeout_s"], "status": MITER_STATUS,
-            "record_sha256": hashlib.sha256((REPO / MITER_FREEZE_RECORD).read_bytes()).hexdigest()}
+            "record_sha256": hashlib.sha256((REPO / MITER_FREEZE_RECORD).read_bytes()).hexdigest(),
+            "eda_memory": eda_memory_settings()}
+
+
+def eda_memory_settings() -> dict:
+    """The D-041 EDA-container memory limit, after re-checking the record's hash of runner/eda-container.args and
+    that the file's --memory/--memory-swap are the frozen value. Anything else stops F4/F5 with ERROR."""
+    record = freeze.load(REPO, EDA_FREEZE_RECORD)
+    v = freeze.verify(REPO, record)
+    if v["changed"]:
+        raise MiterFreezeError(f"D-041 EDA memory freeze: item(s) {v['changed']} changed since the freeze; not frozen")
+    fv = record["frozen_values"]
+    flags = [ln for ln in (REPO / EDA_ARGS_REL).read_text(encoding="utf-8").splitlines() if not ln.startswith("#")]
+    if f"--memory={fv['eda_memory']}" not in flags or f"--memory-swap={fv['eda_memory_swap']}" not in flags:
+        raise MiterFreezeError(f"D-041: {EDA_ARGS_REL} does not set the frozen memory {fv['eda_memory']}")
+    return {"memory": fv["eda_memory"], "memory_swap": fv["eda_memory_swap"], "flags_file": EDA_ARGS_REL,
+            "status": "FROZEN under D-041 (Addendum D-041 to Amendment D-037)",
+            "record_sha256": hashlib.sha256((REPO / EDA_FREEZE_RECORD).read_bytes()).hexdigest()}
 
 
 def mutant_set() -> dict:

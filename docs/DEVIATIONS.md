@@ -421,3 +421,25 @@ this adds to the familiarity confound already disclosed under D-005.
 
 **Ends when** the owners replace the controls with human-written files whose author did not build the evaluator, and
 re-run every control on them.
+
+## Decision D-041 (not a deviation) — separate memory limit for the evaluator-side Yosys/SAT container (D-015)
+
+**Owner decision:** D-041 item 1, Krishika, 28 Nov 2026, on a Claude (claude.ai) review; takes effect under D-008,
+Ayush's ratification pending (AUDIT-READINESS.md). Recorded here as a decision, not as a deviation: no Protocol line is
+departed from.
+
+**What:** the harness task `yosys` (the H5 bounded check used by F4 and F5) runs in its own EDA container with
+`--memory=1g --memory-swap=1g` (`runner/eda-container.args`). Every artifact container keeps the 256 MB limit audited
+under D-015 (`runner/artifact-container.args`).
+
+**Reasoning (citing D-015):** D-015 requires that artifact code runs only in `sandbox/artifact_worker.py`. Yosys runs
+evaluator-built scripts on evaluator files and starts no artifact worker. With `--eda`, the harness refuses every task
+except `yosys`, so no driver.py or checker.py code can run with the larger limit. The artifacts' isolation is therefore
+unchanged. L296 ("`UNDECIDED`: solver/resource limit prevents a classification") had made F5 `ERROR` at 256 MB.
+
+**Frozen:** Addendum D-041 to Amendment D-037 (`docs/FREEZE-RECORD-2026-11-24.md`), record
+`design/fifo/freeze/eda-memory-D-041.json`. The D-037 values (N, solver, 300 s and 900 s) are unchanged. The value was
+set after the F5 ERROR, with its diagnosis in view; this is disclosed in the addendum.
+
+**Not re-audited:** the sandbox configuration changed after the AI audit sequence (D-023).
+

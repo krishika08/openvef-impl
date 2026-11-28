@@ -6,7 +6,8 @@ The tests run in the D-002a image as the runner does: no network, read-only root
 non-root, the repository mounted read-only. Tests that start artifact containers call `docker`,
 which inside is tools/container_tests/docker. It forwards to the broker in this file; the Docker
 socket is NOT mounted. The broker accepts only: `docker run` with exactly the flags of
-runner/artifact-container.args, a name openvef-<12 hex> and the pinned image tag; `docker kill`
+runner/artifact-container.args, a name openvef-<12 hex> and the pinned image tag (or, D-041, exactly the flags of
+runner/eda-container.args with the fixed command `python -I /opt/openvef/harness.py --eda`); `docker kill`
 and `docker rm -f` of such a name; `docker image inspect` of the tag; and one fixed `docker ps`.
 Anything else is refused and recorded. Host Python only brokers and records; no result is computed
 here. Output: evidence/container-tests-<UTC>/ (or $OPENVEF_EVIDENCE_ROOT).
@@ -56,7 +57,10 @@ def allowed(argv: list, tag: str) -> bool:
     if argv[:1] != ["run"] or not names or not NAME.fullmatch(names[0]):
         return False
     prefix = ["run", *sandbox.artifact_flags(names[0]), tag]
-    return argv[:len(prefix)] == prefix and len(argv) > len(prefix)
+    if argv[:len(prefix)] == prefix and len(argv) > len(prefix):
+        return True
+    # D-041: the EDA container (runner/eda-container.args) only with its one fixed command.
+    return argv == ["run", *sandbox.eda_flags(names[0]), tag, *sandbox.HARNESS_EDA_COMMAND]
 
 
 class Broker:

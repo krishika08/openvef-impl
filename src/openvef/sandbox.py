@@ -35,13 +35,17 @@ REPO = Path(__file__).resolve().parents[2]
 DOCKERFILE = REPO / "sandbox" / "Dockerfile"
 HARNESS_DIR = REPO / "sandbox"
 ARTIFACT_ARGS = REPO / "runner" / "artifact-container.args"
+# D-041 (citing D-015): the evaluator-side EDA container for the Yosys task only; same flags but 1 GB memory.
+EDA_ARGS = REPO / "runner" / "eda-container.args"
 # D-002: python:3.11.18-slim pinned by digest (resolved 23 Nov 2026, linux/amd64).
 BASE_IMAGE_DIGEST = "python@sha256:07d4824036af339fa1b6ef769cc99d9c10a141769538b52b3b597c84f7a7b535"
 HARNESS_COMMAND = ("python", "-I", "/opt/openvef/harness.py")
+HARNESS_EDA_COMMAND = ("python", "-I", "/opt/openvef/harness.py", "--eda")  # D-041: harness refuses non-EDA tasks
 
 DEFAULT_TIMEOUT_S = 20.0
 RESULT_MARKER = "OPENVEF_SANDBOX_RESULT "
 REQUEST_MARKER = "OPENVEF_SANDBOX_REQUEST "
+EDA_REQUEST_MARKER = "OPENVEF_SANDBOX_REQUEST_EDA "  # D-041: the broker starts the EDA container
 REPLY_MARKER = "OPENVEF_SANDBOX_REPLY "
 
 
@@ -157,6 +161,8 @@ def ensure_image() -> dict:
                 "runner_container_flags": base64.b64decode(env["OPENVEF_RUNNER_FLAGS_B64"]).decode().splitlines(),
                 "artifact_container_flags": base64.b64decode(env["OPENVEF_ARTIFACT_FLAGS_B64"]).decode().splitlines(),
                 "artifact_command": list(HARNESS_COMMAND), "harness_sha256": harness_sha,
+                "eda_container_flags": base64.b64decode(env["OPENVEF_EDA_FLAGS_B64"]).decode().splitlines(),
+                "eda_command": list(HARNESS_EDA_COMMAND),
                 "host_invocation": host_invocation(env),
                 "toolchain": toolchain_identity()}
     tag = image_tag()
@@ -179,19 +185,30 @@ def ensure_image() -> dict:
             "base_image_digest": BASE_IMAGE_DIGEST, "image_tag": tag, "image_id": image_id,
             "container_python_version": py_version, "container_python_sha256": py_sha,
             "harness_sha256": harness_sha, "artifact_container_flags": artifact_flags("<name>"),
-            "artifact_command": list(HARNESS_COMMAND)}
+            "artifact_command": list(HARNESS_COMMAND), "eda_container_flags": eda_flags("<name>"),
+            "eda_command": list(HARNESS_EDA_COMMAND)}
 
 
-def artifact_flags(name: str) -> list[str]:
-    """The artifact-container flags from runner/artifact-container.args (single source)."""
-    lines = ARTIFACT_ARGS.read_text(encoding="utf-8").splitlines()
+def _flags(path: Path, name: str) -> list[str]:
+    lines = path.read_text(encoding="utf-8").splitlines()
     return [ln.replace("{HARNESS_DIR}", str(HARNESS_DIR)).replace("{NAME}", name)
             for ln in lines if ln.strip() and not ln.startswith("#")]
 
 
-def docker_argv(image: str, command: Sequence[str], name: Optional[str] = None) -> list[str]:
+def artifact_flags(name: str) -> list[str]:
+    """The artifact-container flags from runner/artifact-container.args (single source)."""
+    return _flags(ARTIFACT_ARGS, name)
+
+
+def eda_flags(name: str) -> list[str]:
+    """The EDA-container flags from runner/eda-container.args (single source; D-041)."""
+    return _flags(EDA_ARGS, name)
+
+
+def docker_argv(image: str, command: Sequence[str], name: Optional[str] = None, eda: bool = False) -> list[str]:
     """The exact `docker run` command line used by the development launcher."""
-    return ["docker", "run", *artifact_flags(name or f"openvef-{uuid.uuid4().hex[:12]}"), image, *command]
+    flags = (eda_flags if eda else artifact_flags)(name or f"openvef-{uuid.uuid4().hex[:12]}")
+    return ["docker", "run", *flags, image, *command]
 
 
 def check_harness_permissions() -> None:
@@ -216,7 +233,7 @@ def _parse_stdout(stdout: str) -> Optional[dict]:
 
 
 def run_in_sandbox(command: Sequence[str], stdin: bytes = b"", timeout_s: float = DEFAULT_TIMEOUT_S,
-                   image: Optional[str] = None) -> SandboxResult:
+                   image: Optional[str] = None, eda: bool = False) -> SandboxResult:
     """Run `command` in a fresh container; kill and remove it at the wall-clock limit.
 
     Development launcher (host Docker). Inside the runner container use `run_harness`,
@@ -227,7 +244,9 @@ def run_in_sandbox(command: Sequence[str], stdin: bytes = b"", timeout_s: float 
     image = image or image_tag()
     name = f"openvef-{uuid.uuid4().hex[:12]}"
     try:
-        proc = subprocess.run(docker_argv(image, command, name=name), input=stdin, capture_output=True,
+        if eda and tuple(command) != HARNESS_EDA_COMMAND:
+            raise SandboxUnavailable("D-041: the EDA container runs only the fixed EDA harness command")
+        proc = subprocess.run(docker_argv(image, command, name=name, eda=eda), input=stdin, capture_output=True,
                               timeout=timeout_s)
     except subprocess.TimeoutExpired:
         subprocess.run(["docker", "kill", name], capture_output=True)
@@ -239,9 +258,10 @@ def run_in_sandbox(command: Sequence[str], stdin: bytes = b"", timeout_s: float 
                          proc.stderr.decode("utf-8", errors="replace")[-2000:])
 
 
-def _via_broker(stdin: bytes, timeout_s: float) -> SandboxResult:
+def _via_broker(stdin: bytes, timeout_s: float, eda: bool = False) -> SandboxResult:
     """One request/reply exchange with runner/run_f18_container.sh over stdout/stdin."""
-    sys.__stdout__.write(f"{REQUEST_MARKER}{timeout_s:g} {base64.b64encode(stdin).decode('ascii')}\n")
+    marker = EDA_REQUEST_MARKER if eda else REQUEST_MARKER
+    sys.__stdout__.write(f"{marker}{timeout_s:g} {base64.b64encode(stdin).decode('ascii')}\n")
     sys.__stdout__.flush()
     reply = sys.__stdin__.readline()
     if not reply.startswith(REPLY_MARKER):
@@ -257,9 +277,12 @@ def _via_broker(stdin: bytes, timeout_s: float) -> SandboxResult:
                          err.decode("utf-8", errors="replace"))
 
 
-def run_harness(request: dict[str, Any], timeout_s: float = DEFAULT_TIMEOUT_S) -> SandboxResult:
-    """Run sandbox/harness.py on one JSON request in a fresh artifact container."""
+def run_harness(request: dict[str, Any], timeout_s: float = DEFAULT_TIMEOUT_S, eda: bool = False) -> SandboxResult:
+    """Run sandbox/harness.py on one JSON request in a fresh artifact container. With `eda` (D-041, the Yosys task
+    only), the container is the EDA container (runner/eda-container.args) and the harness runs with `--eda`."""
+    if eda and request.get("task") != "yosys":
+        raise SandboxUnavailable("D-041: only the yosys task may use the EDA container")
     stdin = json.dumps(request).encode("utf-8")
     if broker_mode():
-        return _via_broker(stdin, timeout_s)
-    return run_in_sandbox(list(HARNESS_COMMAND), stdin, timeout_s)
+        return _via_broker(stdin, timeout_s, eda)
+    return run_in_sandbox(list(HARNESS_EDA_COMMAND if eda else HARNESS_COMMAND), stdin, timeout_s, eda=eda)

@@ -1,0 +1,31 @@
+# docker run flags for the evaluator-side EDA container (owner decision D-041, citing D-015). One flag per
+# line; '#' lines are comments. {HARNESS_DIR} and {NAME} are substituted by the launcher (runner/run_f18_container.sh
+# for evidence runs, src/openvef/sandbox.py for development tests). This file is the only place these flags are defined.
+#
+# Identical to runner/artifact-container.args except --memory and --memory-swap (1 GB instead of 256 MB). It is used
+# only for the harness task `yosys` (the H5 bounded check), started with the fixed command
+# `python -I /opt/openvef/harness.py --eda`, in which sandbox/harness.py refuses every other task. Yosys runs
+# evaluator-built scripts on evaluator files; no driver.py or checker.py runs in this container, so the 256 MB limit
+# for artifact processes audited under D-015 is unchanged. The value is frozen by Addendum D-041 to Amendment D-037
+# (docs/FREEZE-RECORD-2026-11-24.md; design/fifo/freeze/eda-memory-D-041.json).
+--rm
+-i
+--network=none
+--read-only
+--cap-drop=ALL
+--security-opt=no-new-privileges
+--user=10001:10001
+--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777
+--pids-limit=64
+--memory=1g
+--memory-swap=1g
+--cpus=1
+--ulimit=nofile=64:64
+--ipc=none
+--hostname=sandbox
+--env=PYTHONHASHSEED=0
+--env=PYTHONDONTWRITEBYTECODE=1
+--env=PYTHONUNBUFFERED=1
+--volume={HARNESS_DIR}:/opt/openvef:ro
+--workdir=/tmp
+--name={NAME}

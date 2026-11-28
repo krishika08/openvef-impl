@@ -90,6 +90,10 @@ L415's independence. Control results show internal consistency, not independent 
 carries "AI-written (DEV-005)", and every control file is listed with its SHA-256 and commit in
 docs/DEV-005-inventory.json (tests/test_controls_provenance.py). Never claim the controls are human-written or
 independent. reference_driver.py's interface shell was typed by Krishika (commit 1f7d87b); Claude Code wrote its logic.
+Owner decision D-041 (Krishika, 28 Nov 2026; docs/ambiguities.md): the Yosys/SAT task alone runs in an EDA container with
+1 GB (runner/eda-container.args, harness `--eda` refuses every other task); artifact containers keep 256 MB (D-015). Frozen by
+Addendum D-041 to Amendment D-037 (design/fifo/freeze/eda-memory-D-041.json, checked before F4/F5). Not yet re-audited.
+F2, F6–F13 and F17 are wired harness-side only; a control file that cannot play its role is ROLE_NOT_SATISFIED, never edited.
 Owner decision D-036 (Krishika, 28 Nov 2026; docs/ambiguities.md): every commit Claude creates uses
 `--author="Claude Code (Anthropic) <noreply@anthropic.com>"`, so git's author field separates Claude's commits from
 Krishika's hand-written ones. Commits before D-036 used Krishika's identity with a Co-Authored-By line, and git cannot

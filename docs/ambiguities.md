@@ -2401,3 +2401,32 @@ single entry in AUDIT-READINESS.md. Recorded by Claude Code at Krishika's instru
 3. **Composition is separate.** Controls whose procedures are not yet composed in `runner/run_controls.py` (F2, F6–F13,
    F17) report `NOT_WIRED` once their files exist. D-040 asks for the files and the runs, not for composing those
    procedures, so they are reported as `NOT_WIRED`, never as a pass.
+
+## D-041 — EDA-container memory for F5; wire F2, F6–F13, F17 (DECIDED)
+
+**Owner decision by Krishika**, 28 Nov 2026, on a Claude (claude.ai) review. Takes effect under D-008. Ayush's
+ratification is pending; it stays the single entry in AUDIT-READINESS.md. Recorded by Claude Code at Krishika's
+instruction. Verbatim:
+
+> "D-041 by Krishika, on Claude (claude.ai) review:
+> 1. F5: give the evaluator-side Yosys/SAT process its own memory limit of 1 GB. The 256 MB limit
+>    for artifact (driver/checker) processes stays unchanged, as audited under D-015. Yosys runs no
+>    artifact code, so isolation is not weakened; record this reasoning in sandbox.md and DEVIATIONS
+>    (as a decision, citing D-015) and freeze the value in the D-037 freeze record as an addendum
+>    (with the hash) before rerunning F5. The 300 s timeout stays frozen.
+> 2. Wire F2, F6–F13 and F17 into runner/run_controls.py (plan step 8), quoting each control's
+>    Protocol line in the commit, exactly as F1/F3/F4/F5 were done. Harness changes only; do not
+>    modify any control file. If wiring reveals that a control file cannot satisfy its role, report
+>    it and stop for that control rather than editing the file.
+> 3. Run all controls in the pinned image (guard on, no leftover containers), record F8/F17
+>    nondeterminism as observed or not observed, then container tests. Update traceability.md and
+>    the DEV-005 inventory. Commit, push.
+> Report the F1–F17 table again, with any failure plainly diagnosed before any change."
+
+1. **Item 1.** `runner/eda-container.args` (the artifact flags with `--memory=1g --memory-swap=1g`), the broker marker
+   `OPENVEF_SANDBOX_REQUEST_EDA` and the harness's `--eda` mode (Yosys task only). Recorded in `docs/sandbox.md` and,
+   as a decision, in `docs/DEVIATIONS.md`. Frozen by Addendum D-041 to Amendment D-037 in
+   `docs/FREEZE-RECORD-2026-11-24.md`. That is a new section and a new record (`design/fifo/freeze/eda-memory-D-041.json`),
+   because the D-037 record file is itself frozen at its hash and so is not edited.
+2. **Item 2.** Harness side only. The readings the wiring needs are A-060 to A-063 below. A control file that cannot
+   play its role is reported with the status `ROLE_NOT_SATISFIED`; the control stops there, and the file is not edited.
