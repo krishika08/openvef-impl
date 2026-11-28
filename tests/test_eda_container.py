@@ -41,7 +41,7 @@ class FlagsTests(unittest.TestCase):
 
 class RefusalTests(unittest.TestCase):
     def harness(self, args: list[str], request: dict) -> subprocess.CompletedProcess:
-        return subprocess.run([sys.executable, "-I", str(REPO / "sandbox" / "harness.py"), *args],
+        return subprocess.run([sys.executable, "-I", "-B", str(REPO / "sandbox" / "harness.py"), *args],
                               input=json.dumps(request), capture_output=True, text=True, timeout=60)
 
     def test_harness_refuses_every_artifact_task_with_eda(self):

@@ -12,6 +12,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
@@ -86,11 +87,17 @@ class MissingArtifactTests(unittest.TestCase):
                 {"id": "a", "file": "a.v", "roles": list(SLOTS["mutant_roles"]), "description": ""}]}))
             orig = RC.CONTROLS_DIR
             RC.CONTROLS_DIR = root
+            # D-041 item 2 composed every control; a control without a procedure must still be NOT_WIRED.
+            procedures = {k: v for k, v in RC.PROCEDURES.items() if k != "F2"}
             try:
-                rec = RC.run_control("F2", SLOTS, REPO / "baseline")
+                with mock.patch.dict(RC.PROCEDURES, procedures, clear=True):
+                    rec = RC.run_control("F2", SLOTS, REPO / "baseline")
             finally:
                 RC.CONTROLS_DIR = orig
         self.assertEqual(rec["status"], "NOT_WIRED")  # files present, procedure not composed: never a pass
+
+    def test_every_control_is_composed(self):
+        self.assertEqual(sorted(RC.PROCEDURES, key=lambda c: int(c[1:])), list(RC.ORDER))
 
     def test_broker_runner_allow_list(self):
         script = (REPO / "runner" / "run_f18_container.sh").read_text(encoding="utf-8")

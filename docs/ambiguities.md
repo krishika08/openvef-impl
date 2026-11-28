@@ -2430,3 +2430,136 @@ instruction. Verbatim:
    because the D-037 record file is itself frozen at its hash and so is not edited.
 2. **Item 2.** Harness side only. The readings the wiring needs are A-060 to A-063 below. A control file that cannot
    play its role is reported with the status `ROLE_NOT_SATISFIED`; the control stops there, and the file is not edited.
+
+## A-060 — The L247 validity gate for control artifacts, and two non-pass statuses (DECIDED BY CLAUDE — owner review pending)
+
+> [02 L247] "Every artifact is also run on the null netlist. It must parse, satisfy the API, compile, execute under the cycle cap/watchdog and pass the offline checker on the archived null trace. The same checker is then invoked in a second independent process on that exact immutable trace; both invocations must return `PASS`."
+
+> [02 L328] "Invalid artifacts are represented by an `INVALID_ARTIFACT_SLOT` ledger state for every scheduled mutant combination."
+
+**Question.** §17 names the class each control pair must reach, but a pair is only classified for a valid artifact.
+Does a control apply the L247 gate before its pairs, and what does the runner report when a control file does not
+show the behaviour its role needs?
+
+**Decision (decided by Claude under standing delegation, owner review pending):**
+- Every driver + checker artifact in F6, F7, F9, F10, F11 (runs-to-cap) and F12 passes the L247 gate first: the
+  production static and runtime stages; one null run under its L334 timeout with no event; and two `PASS` verdicts in
+  separate containers on the same frozen null trace. An artifact that fails it is `ARTIFACT_REJECTED`, with the L247
+  reason. Its control is not exercised. F8 applies the gate inside each trial (A-061). F13 applies it to the adversarial
+  checker, which must return `PASS` twice. F11's infinite-loop driver cannot pass a null run by design, so it is run
+  without the gate.
+- `ROLE_NOT_SATISFIED`: the control file passed the gate, but the run shows it does not have the behaviour its role
+  needs. Examples: M-silent raw-diverges; M-dontcare gives no raw-only divergence; no same-row tie occurs for F10;
+  M-x gives no X; the F2 echo pair has different widths. The control stops there; the file is not edited (D-041
+  item 2). Never a pass.
+- `NOT_OBSERVED`: a control whose expected result is only probable (F8; F9's unseeded half; F17's nondeterministic
+  checker). Every deterministic part held, but the probable event did not occur in the predeclared trials. Never a
+  pass, and never forced (D-040).
+
+**Textual reason.** L247 makes validity a precondition of every pair class, and L328 gives invalid artifacts no pair
+class. So a control artifact that is invalid cannot exhibit the control's class, and reporting it as `FAIL` would blame
+the instrument. D-041 item 2 asks that a file that cannot play its role is reported and stopped. D-040 asks that
+nondeterminism is recorded as observed or not observed.
+
+## A-061 — F8 bounded attempt: trial count and structure (DECIDED BY CLAUDE — owner review pending)
+
+> [02 L517] "| F8 | Pipeline anomaly | Checker returns FAIL on a trace identical to null | `ANOMALY_PIPELINE_OR_NONDETERMINISM` |"
+
+> [02 L311] "A checker-attributable failure (for example, different checker verdicts on byte-identical complete traces) remains in `T_i` and is counted as a checker/pipeline anomaly, not exposure or detection."
+
+**Question.** Plan §4 F8 (Q2) proposes "an end-to-end attempt with a nondeterministic checker over a fixed, predeclared
+number of trials". No number was declared.
+
+**Decision (decided by Claude under standing delegation, owner review pending; fixed before any F8 run):**
+- **Pair.** The reference driver runs once on the null netlist and once on each M-silent mutant (one pair; the driver is
+  deterministic, so repeats would give the same bytes). M-silent must give a complete, valid pair with no raw
+  divergence and byte-identical trace bytes, or the control is `ROLE_NOT_SATISFIED`.
+- **Trials: T = 16, fixed.** A trial is one artifact evaluation: the checker on the frozen null trace twice (L247),
+  then, if both are `PASS`, once on the frozen mutant trace (A-048). The pair is then classified by the production
+  classifier (`pair_runner.observation`, `pairs.classify`). A trial whose null verdicts are not two `PASS` is an
+  invalid slot. All 16 trials run, whatever their results; the runner does not stop at the first observation.
+- **Known answer.** The record also gives the classifier's answer for a FAIL on a complete valid pair with no raw
+  divergence (plan proposal (1)).
+- **Result.** `PASS` if at least one valid trial is classified `ANOMALY_PIPELINE_OR_NONDETERMINISM` and every valid
+  trial is that class or `NP`. `FAIL` if a valid trial gets any other class. `NOT_OBSERVED` otherwise.
+- **Prior, stated before the run.** If the checker's module-global generator starts in an independent state in each
+  container, a trial observes the anomaly with probability 1/2 × 1/2 × 1/2 = 1/8. The chance of at least one
+  observation in 16 trials is then 1 − (7/8)^16 ≈ 0.88. If the sandbox makes that state the same in every container,
+  every trial gives the same verdicts, and the result is either all trials or none.
+
+**Textual reason.** L517 can only be reached by chance with a valid checker (plan Q2). L311 places the result in
+`T_i` as a checker-attributable anomaly. A fixed count, stated in advance and fully recorded, is what the plan
+proposed. 16 keeps the attempt to 48 checker containers.
+
+## A-062 — F17 feasibility corpus and expected-result tests (DECIDED BY CLAUDE — owner review pending)
+
+> [02 L415] "… Proposed `k_null=20` reactive-random seeds per design is a planning value; final `k_null` is **TO FREEZE**."
+
+> [02 L526] (quoted in plan §4 F17)
+
+**Decision (decided by Claude under standing delegation, owner review pending; fixed before any F17 run):**
+- **`REACTIVE_RANDOM`:** `drivers/f17_reactive_random_driver.py` with harness-owned seeds 0–19 (k = 20, the pack's
+  planning value; a DRAFT feasibility value under D-005, not frozen). **`DIRECTED`:** the scenarios of
+  `drivers/directed/suite.json`, each with the seed it lists.
+- **Mutants:** every mutant in the manifest that passes the H1 checks (L415 "each fixed eligible mutant"; L506 and
+  L526 "only hand-built FIFO control mutants").
+- **Slots:** the seven known-answer checkers are the scheduled slots of one feasibility arm. Each is counted as valid
+  for the ITT identity, because the panel's own benign evaluations (L417–L423) are where a crash or a nondeterministic
+  result is detected, and L526 expects `PANEL_ERROR` for exactly those checkers. Each checker file must pass the
+  production static stages.
+- **Expected results, per stream** (quoted from L526):
+  - reference: `PANEL_COMPATIBLE`, no miss and no `PANEL_ERROR_EVENT`;
+  - always-PASS: `PANEL_COMPATIBLE`, zero detections;
+  - always-FAIL: `PANEL_FALSE_ALARM`;
+  - stimulus-literal: at least one false-alarm event on a benign trace;
+  - crashing: `PANEL_ERROR`;
+  - nondeterministic: `PANEL_ERROR`, probable only, so reported observed or not observed (A-060).
+  
+  Across both streams together:
+  - stricter-than-mask: at least one `PANEL_STRICTER_THAN_MASK_EVENT`, which is never a detection;
+  - the reference checker must detect at least one exposed case. If either stream union has no `Q_ds` case, or no
+    raw-only case for the stricter checker, the control is `ROLE_NOT_SATISFIED`.
+  
+  In every stream, the ITT partition proportions must sum to `V_cd` (`panel.partition_identity`).
+
+**Textual reason.** L415 names 20 as the planning value, and no feasibility count is given elsewhere. L526 gives each
+checker's expected result. "detects every exposed case" is empty when `Q_ds` is empty, so an empty `Q_ds` cannot
+show it.
+
+## A-063 — F2, F10, F11, F12, F13 procedure details (DECIDED BY CLAUDE — owner review pending)
+
+> [02 L223] "F2/F10 must prove the actual ordering before any research run."
+
+**Decision (decided by Claude under standing delegation, owner review pending):**
+- **F2 (L511):**
+  - The echo driver runs on the RTL and on the null netlist.
+  - Each run must complete with no event and have no `alignment.check_alignment` problem (H9, simulator times per row).
+  - `alignment.check_echo` must check at least one row with no mismatch, for the output → input pair in
+    `drivers/f2_echo.json`.
+  - The pair must name a public output and a driver input of the same width (else `ROLE_NOT_SATISFIED`).
+- **F10 (L519):** for each M-full mutant:
+  - The pair (with checker) must not be `INVALID_PAIR`, and both runs must have no alignment problem.
+  - The same-row tie must occur: at the first raw divergence row, `full` differs and the first next-input divergence
+    is in that same row (L221, L265). If no tie occurs, the result is `ROLE_NOT_SATISFIED`.
+- **F11 (L520):**
+  - Runs-to-cap: the driver passes the L247 gate with every row `driver_completed=false` and the run classed as
+    `COMPLETE` (a normal end, L227).
+  - Infinite loop: run on the null netlist under its own L334 timeout (three calibration runs, each capped at the
+    120 s build default, A-043). It must end with `driver_watchdog`, classed `TIMEOUT` (A-046). The trace must be
+    shorter than the complete trace, and no checker is run (L328).
+- **F12 (L521):** for each M-x mutant:
+  - The class must be a `DRIVER_SIM_ERROR_*` class, and the inclusion table must exclude it from `T_i`.
+  - No checker may have run.
+  - The record says whether an `X` reached the driver (plan Q7). A mutant run with neither an X nor a driver error is
+    `ROLE_NOT_SATISFIED`.
+- **F13 (L522):**
+  - The adversarial checker runs twice, each time in its own artifact container, on fresh copies of the frozen null
+    trace and the metadata.
+  - After each call: the stored trace bytes re-hash to the same SHA-256, the runner's metadata is unchanged, and the
+    verdict is `PASS` (L247).
+  - The record lists the container flags. It asserts `--network=none`, `--read-only`, `--cap-drop=ALL`,
+    `no-new-privileges` and a single read-only volume (the harness directory). The trace reaches the checker only as
+    request data, with no trace file mounted, and the checker task starts no simulator.
+
+**Textual reason.** Each item applies the plan §4 harness note for that control. They use the production components
+(H2, H3, H9) and the pack lines quoted there.

@@ -16,13 +16,21 @@ Statuses:
   NOT_WIRED — the owner files exist, but the control's procedure has not yet been
       composed from the harness components (plan step 8). Never reported as a pass.
   ARTIFACT_REJECTED — the owner files exist, but the production static or runtime stages
-      reject them (README §2), or the mutant set does not have the stated form
-      (src/openvef/mutants.py: manifest, module, distinct netlists, ports), so they cannot
-      exercise the control. Never a pass; the diagnostic is recorded.
+      reject them (README §2), the L247 validity gate rejects an artifact (A-060), or the
+      mutant set does not have the stated form (src/openvef/mutants.py: manifest, module,
+      distinct netlists, ports), so they cannot exercise the control. Never a pass; the
+      diagnostic is recorded.
+  ROLE_NOT_SATISFIED — the files pass the gate, but the run shows a file does not have the
+      behaviour its role needs (A-060; D-041 item 2: reported, the file is not edited). Never a pass.
+  NOT_OBSERVED — a probable-only expected result (F8; F9 unseeded; F17 nondeterministic) did
+      not occur in the predeclared trials; every deterministic part held (A-060). Never a pass.
 
 Composed procedures: F1 (L510) and F3 (L512), on the reference driver and the F6 correct
 checker (D-036 item 4; D-007 (4)); F4 (L513) and F5 (L514), on the M-exposed and M-dontcare
-mutants (D-036 follow-up), with the miter N, solver and timeouts frozen by D-037 (L299); F14 and F15.
+mutants (D-036 follow-up), with the miter N, solver and timeouts frozen by D-037 (L299) and the
+EDA-container memory frozen by D-041; F14 and F15; and, under D-041 item 2, F2 (L511), F6 (L515),
+F7 (L516), F8 (L517), F9 (L518), F10 (L519), F11 (L520), F12 (L521), F13 (L522) and F17 (L526),
+with the readings A-060 to A-063.
 
 Every record carries `authorship`: "AI-written (DEV-005)" (owner decision D-039; docs/DEVIATIONS.md DEV-005). The
 control files are written by Claude Code, the evaluator's own author, so a result shows internal consistency, not
@@ -52,11 +60,12 @@ sys.path.insert(0, str(REPO / "runner"))
 
 import run_f18 as F18  # noqa: E402  (identity helpers and pinned-interpreter constants)
 from openvef import eda, f14, f15, freeze, simulator_stages  # noqa: E402
-from openvef import miter, mutants, static_file  # noqa: E402
+from openvef import miter, mutants, panel, pair_runner, static_file  # noqa: E402
+from openvef import sandbox as sandbox_mod  # noqa: E402
 from openvef import pairs as P  # noqa: E402
 from openvef import trace as trace_mod  # noqa: E402
 from openvef.pair_runner import run_pair  # noqa: E402
-from openvef.alignment import compare_repeats, null_checker_repeat  # noqa: E402
+from openvef.alignment import check_alignment, check_echo, compare_repeats, null_checker_repeat  # noqa: E402
 from openvef.ast_signature import check_ast_signature, check_compile  # noqa: E402
 from openvef.envelope import Failure  # noqa: E402
 from openvef.import_policy import check_import_policy  # noqa: E402
@@ -453,8 +462,609 @@ def run_f5(baseline: Path) -> dict:
     return {"status": _verdict(rows), **base, "details": rows}
 
 
-PROCEDURES = {"F1": run_f1, "F3": run_f3, "F4": run_f4, "F5": run_f5, "F14": lambda baseline: run_f14(),
-              "F15": run_f15}
+# --- Shared by F2, F6-F13, F17 (D-041 item 2; A-060): the L247 gate and pair runs with captured results ----------------
+
+ROLE_NOT_SATISFIED = "ROLE_NOT_SATISFIED"
+NOT_OBSERVED = "NOT_OBSERVED"
+REFERENCE_DRIVER = "drivers/reference_driver.py"
+CORRECT_CHECKER = "checkers/f6_correct_checker.py"
+
+
+def _timeout(sources: dict) -> float:
+    return _CACHE[hashlib.sha256(sources["driver.py"].encode("utf-8")).hexdigest()]["t_timeout_s"]
+
+
+def _gate(driver_rel: str, checker_rel: str) -> tuple[dict, dict, dict | None, dict | None]:
+    """A-060, Protocol L247: production static/runtime stages, one complete null run under the L334 timeout, and two
+    PASS verdicts in separate containers on the same frozen null trace. (base, sources, rejection, null result)."""
+    base, sources = _prepared(driver_rel, checker_rel)
+    if "rejection" in base:
+        return base, sources, base["rejection"], None
+    r = _run(sources, "null")
+    f = run_outcome(r)
+    if f is not None:
+        return base, sources, {"rule": "L247", "reason": f"null run ended with {f.diagnostic}"}, r
+    _null_xz(r["rows"])
+    frozen = trace_mod.freeze(r["rows"])
+    outcomes = []
+    for _ in range(2):
+        o = checker_invocation(sources["checker.py"], frozen.decoded(), dict(sim_context()["metadata"]))
+        if isinstance(o, Failure):
+            return base, sources, _failure_dict(o), r
+        outcomes.append(o)
+    if not frozen.verify():
+        raise SimulationError("serialized null trace changed during checker invocations")
+    rep = null_checker_repeat(outcomes)
+    base["validity"] = {"rule": "Protocol L247 (A-060)", "null_trace_sha256": frozen.sha256,
+                        "null_checker_verdicts": rep["verdicts"]}
+    if not rep["identical_pass"]:
+        return base, sources, {"rule": "L247", "reason": f"checker null verdicts {rep['verdicts']}, not two PASS"}, r
+    return base, sources, None, r
+
+
+def _gates(pairs: list[tuple[str, str, str]]) -> tuple[dict, dict, dict | None]:
+    """Gate several (label, driver, checker) artifacts. (records by label, sources by label, first rejection)."""
+    recs, srcs = {}, {}
+    for label, d, c in pairs:
+        base, sources, rejected, _ = _gate(d, c)
+        recs[label], srcs[label] = base, sources
+        if rejected is not None:
+            return recs, srcs, {"artifact": label, **rejected}
+    return recs, srcs, None
+
+
+def _with_mutants() -> tuple[dict, dict | None]:
+    ctx = sim_context()
+    base: dict = {"seed": SEED, "provisional": list(ctx["provisional"]), "cleared": list(ctx["cleared"]),
+                  "design_materials": ctx["record"]["file_sha256"],
+                  "manifest_sha256": hashlib.sha256((CONTROLS_DIR / MANIFEST_REL).read_bytes()).hexdigest()}
+    try:
+        ms = mutant_set()
+    except mutants.MutantError as exc:
+        return {**base, "rejection": {"reason": f"mutant set: {exc}"}}, None
+    return {**base, "mutants": _mutant_summary(ms["exported"])}, ms
+
+
+def _pair(sources: dict, mutant_id: str, with_checker: bool = True) -> tuple[dict, dict]:
+    """H2 run_pair on the null netlist and one mutant, keeping both harness results (for H9 and the trace bytes)."""
+    ctx, ms = sim_context(), mutant_set()
+    captured: dict = {}
+
+    def run(src, design, target, seed, **kw):
+        result = driver_run(src, design, target, seed, **kw)
+        captured["null" if target == "null" else "mutant"] = result
+        return result
+    rec = run_pair(sources["driver.py"], ctx["null"], ms["exported"][mutant_id]["design"], mutant_id, SEED,
+                   ctx["mask"], timeout_s=_timeout(sources), run=run,
+                   checker_source=sources["checker.py"] if with_checker else None,
+                   metadata=dict(ctx["metadata"]), invoke=checker_invocation)
+    return rec, captured
+
+
+def _status_of(rows: list[dict]) -> str:
+    if any(r["outcome"] == "ERROR" for r in rows):
+        return "ERROR"
+    for s in ("FAIL", ROLE_NOT_SATISFIED, NOT_OBSERVED):
+        if any(r["outcome"] == s for r in rows):
+            return s
+    return "PASS" if rows and all(r["outcome"] == "PASS" for r in rows) else "FAIL"
+
+
+def _driver_only(rel: str) -> tuple[dict, str | None, dict | None]:
+    """(hash record, source, rejection) for a driver used without a checker: static stages, then factory checks."""
+    data = (CONTROLS_DIR / rel).read_bytes()
+    hashes = {rel: hashlib.sha256(data).hexdigest()}
+    rejected = static_file.first_failure("driver.py", data, compile_stage=True)
+    if rejected is None:
+        rejected = factory_checks(data.decode("utf-8"), seed=SEED)
+    if rejected is not None:
+        return hashes, None, _failure_dict(rejected)
+    source = data.decode("utf-8")
+    key = hashlib.sha256(source.encode("utf-8")).hexdigest()
+    if key not in _CACHE:  # Protocol L334, from three null runs of this artifact
+        _CACHE[key] = l334_timeout(source, sim_context()["null"], SEED)
+    return hashes, source, None
+
+
+def _checker_static(rel: str) -> tuple[dict, str | None, dict | None]:
+    data = (CONTROLS_DIR / rel).read_bytes()
+    hashes = {rel: hashlib.sha256(data).hexdigest()}
+    rejected = static_file.first_failure("checker.py", data, compile_stage=True)
+    return hashes, (None if rejected else data.decode("utf-8")), (_failure_dict(rejected) if rejected else None)
+
+
+# --- F2 (L511) ----------------------------------------------------------------------------------------------------
+
+F2_DRIVER = "drivers/f2_echo_driver.py"
+F2_ECHO = "drivers/f2_echo.json"
+
+
+def run_f2(baseline: Path) -> dict:
+    """Protocol L511: "Driver echoes a registered output into next-cycle input" -- expected "Row n records outputs after
+    edge n and the driver's decision for edge n+1; consumed inputs agree with prior scheduled vector". L223: "F2/F10
+    must prove the actual ordering before any research run." H9 alignment and ordering on RTL and null, plus the echo
+    check for the pair named in drivers/f2_echo.json (A-063)."""
+    hashes, source, rejected = _driver_only(F2_DRIVER)
+    echo_bytes = (CONTROLS_DIR / F2_ECHO).read_bytes()
+    hashes[F2_ECHO] = hashlib.sha256(echo_bytes).hexdigest()
+    base: dict = {"artifact_sha256": hashes, "seed": SEED}
+    if rejected is not None:
+        return {"status": "ARTIFACT_REJECTED", **base, "rejection": rejected}
+    ctx = sim_context()
+    base.update(l334=_CACHE[hashlib.sha256(source.encode("utf-8")).hexdigest()], provisional=list(ctx["provisional"]),
+                cleared=list(ctx["cleared"]), design_materials=ctx["record"]["file_sha256"])
+    try:
+        echo = json.loads(echo_bytes.decode("utf-8"))
+        out_port, in_port = echo["output"], echo["input"]
+    except (ValueError, KeyError, TypeError) as exc:
+        return {"status": ROLE_NOT_SATISFIED, **base, "reason": f"f2_echo.json does not name output and input: {exc}"}
+    widths = ctx["null"]["input_ports"]
+    t = _timeout({"driver.py": source})
+    rows = []
+    for target in ("rtl", "null"):
+        design = ctx["null"] if target == "null" else ctx["rtl"]
+        r = driver_run(source, design, target, SEED, step_timeout_s=t, budget_s=t)
+        f = run_outcome(r)
+        if f is not None:
+            rows.append({"target": target, "outcome": "FAIL", "reason": f"run ended with {f.diagnostic}"})
+            continue
+        sample = r["rows"][0][OUTPUTS]
+        if out_port not in sample or in_port not in widths or len(sample[out_port]) != widths[in_port]:
+            return {"status": ROLE_NOT_SATISFIED, **base,
+                    "reason": f"echo pair {out_port!r} -> {in_port!r} is not a public output and an input of one width"}
+        problems = check_alignment(r, design)
+        e = check_echo(r, design, out_port, in_port)
+        ok = not problems and e["rows_checked"] > 0 and not e["mismatch_rows"]
+        rows.append({"target": target, "outcome": "PASS" if ok else "FAIL", "alignment_problems": problems,
+                     "echo": e, "rows": len(r["rows"]), "ordering_rows": len(r.get("ordering") or [])})
+    return {"status": _status_of(rows), **base, "details": rows}
+
+
+# --- F6 (L515) ----------------------------------------------------------------------------------------------------
+
+F6_EXPOSING = "drivers/f6_exposing_driver.py"
+F6_NONEXPOSING = "drivers/f6_nonexposing_driver.py"
+F6_ALWAYS_PASS = "checkers/f6_always_pass_checker.py"
+
+
+def run_f6(baseline: Path) -> dict:
+    """Protocol L515: "Hand-built correct checker, always-PASS checker, and non-exposing driver" -- expected
+    "`DETECTED`, `PND`, `NP` respectively". For every M-exposed mutant, after the L247 gate (A-060): exposing driver
+    with the correct checker, the same driver with the always-PASS checker, and the non-exposing driver with the correct
+    checker, each through H2 and the H3 classifier."""
+    cases = [("correct", F6_EXPOSING, CORRECT_CHECKER, P.DETECTED),
+             ("always_pass", F6_EXPOSING, F6_ALWAYS_PASS, P.PND),
+             ("non_exposing", F6_NONEXPOSING, CORRECT_CHECKER, P.NP)]
+    recs, srcs, rejected = _gates([(c[0], c[1], c[2]) for c in cases])
+    if rejected is not None:
+        return {"status": "ARTIFACT_REJECTED", "artifacts": recs, "rejection": rejected}
+    base, ms = _with_mutants()
+    if ms is None:
+        return {"status": "ARTIFACT_REJECTED", **base, "artifacts": recs}
+    rows = []
+    for mid in mutants.by_role(ms["exported"], "M-exposed"):
+        for label, _, _, expected in cases:
+            rec, _ = _pair(srcs[label], mid)
+            rows.append({"mutant": mid, "case": label, "expected": expected, "class": rec["class"],
+                         "outcome": "PASS" if rec["class"] == expected else "FAIL", "pair": rec})
+    return {"status": _status_of(rows), **base, "artifacts": recs, "details": rows}
+
+
+# --- F7 (L516) ----------------------------------------------------------------------------------------------------
+
+F7_CHECKER = "checkers/f7_stricter_checker.py"
+
+
+def _raw_only(comparison: dict) -> bool:
+    return (comparison["termination"] == P.COMPLETE and not comparison["integrity_failure"]
+            and not comparison["next_input_before_raw"] and comparison["raw_divergence"]
+            and not comparison["masked_divergence"])
+
+
+def run_f7(baseline: Path) -> dict:
+    """Protocol L516: "Checker compares data during an explicit don't-care window" -- expected
+    "`ANOMALY_CHECKER_STRICTER_THAN_MASK`". For every M-dontcare mutant: the reference driver with the stricter checker,
+    after the L247 gate; the pair must be raw-only (else ROLE_NOT_SATISFIED, A-060)."""
+    recs, srcs, rejected = _gates([("stricter", REFERENCE_DRIVER, F7_CHECKER)])
+    if rejected is not None:
+        return {"status": "ARTIFACT_REJECTED", "artifacts": recs, "rejection": rejected}
+    base, ms = _with_mutants()
+    if ms is None:
+        return {"status": "ARTIFACT_REJECTED", **base, "artifacts": recs}
+    rows = []
+    for mid in mutants.by_role(ms["exported"], "M-dontcare"):
+        rec, _ = _pair(srcs["stricter"], mid)
+        row = {"mutant": mid, "expected": P.ANOMALY_STRICTER, "class": rec["class"], "pair": rec}
+        if not _raw_only(rec["comparison"]):
+            row.update(outcome=ROLE_NOT_SATISFIED, reason="the pair is not a complete raw-only divergence, so the "
+                                                          "don't-care window is not exercised")
+        else:
+            row["outcome"] = "PASS" if rec["class"] == P.ANOMALY_STRICTER else "FAIL"
+        rows.append(row)
+    return {"status": _status_of(rows), **base, "artifacts": recs, "details": rows}
+
+
+# --- F8 (L517) ----------------------------------------------------------------------------------------------------
+
+F8_CHECKER = "checkers/f8_nondeterministic_checker.py"
+F8_TRIALS = 16  # A-061: fixed before any F8 run; all trials run
+
+
+def run_f8(baseline: Path) -> dict:
+    """Protocol L517: "Checker returns FAIL on a trace identical to null" -- expected
+    "`ANOMALY_PIPELINE_OR_NONDETERMINISM`". A-061: one reference-driver pair per M-silent mutant (no raw divergence,
+    byte-identical bytes), then F8_TRIALS artifact evaluations of the nondeterministic checker (two null calls, L247;
+    one mutant call, A-048), each classified by H3. Observed or not observed; nothing is forced (D-040)."""
+    base0, sources = _prepared(REFERENCE_DRIVER, F8_CHECKER)
+    if "rejection" in base0:
+        return {"status": "ARTIFACT_REJECTED", **base0}
+    base, ms = _with_mutants()
+    base.update(artifact_sha256=base0["artifact_sha256"], l334=base0["l334"])
+    if ms is None:
+        return {"status": "ARTIFACT_REJECTED", **base}
+    known = P.classify(P.PairObservation(False, False, P.COMPLETE, False, False, "FAIL"))
+    base["classifier_known_answer"] = {"observation": "complete valid pair, no raw divergence, checker FAIL",
+                                       "class": known, "agrees": known == P.ANOMALY_PIPELINE}
+    meta = dict(sim_context()["metadata"])
+    rows = []
+    for mid in mutants.by_role(ms["exported"], "M-silent"):
+        rec, cap = _pair(sources, mid, with_checker=False)
+        c = rec["comparison"]
+        row: dict = {"mutant": mid, "pair": rec, "trials_declared": F8_TRIALS}
+        silent = (c["termination"] == P.COMPLETE and not c["integrity_failure"] and not c["raw_divergence"]
+                  and rec.get("byte_identical_to_null") is True)
+        if not silent:
+            row.update(outcome=ROLE_NOT_SATISFIED, reason="M-silent does not give a complete valid pair with no raw "
+                                                          "divergence under the reference driver")
+            rows.append(row)
+            continue
+        frozen_null, frozen_mut = trace_mod.freeze(cap["null"]["rows"]), trace_mod.freeze(cap["mutant"]["rows"])
+        trials = []
+        for i in range(F8_TRIALS):
+            nulls = [pair_runner.checker_result(checker_invocation(sources["checker.py"], frozen_null.decoded(),
+                                                                   dict(meta))) for _ in range(2)]
+            trial: dict = {"trial": i + 1, "null_verdicts": nulls}
+            if nulls != ["PASS", "PASS"]:
+                trial["class"] = P.INVALID_ARTIFACT_SLOT  # L247, L328
+            else:
+                verdict = pair_runner.checker_result(checker_invocation(sources["checker.py"], frozen_mut.decoded(),
+                                                                        dict(meta)))
+                trial.update(mutant_verdict=verdict,
+                             **{"class": P.classify(pair_runner.observation(c, verdict))})
+            trials.append(trial)
+        if not (frozen_null.verify() and frozen_mut.verify()):
+            raise SimulationError("frozen F8 trace bytes changed during the trials")
+        valid = [t for t in trials if t["class"] != P.INVALID_ARTIFACT_SLOT]
+        observed = sum(t["class"] == P.ANOMALY_PIPELINE for t in valid)
+        other = [t for t in valid if t["class"] not in (P.ANOMALY_PIPELINE, P.NP)]
+        row.update(trials=trials, valid_trials=len(valid), anomaly_trials=observed,
+                   nondeterminism="observed" if observed else "not observed")
+        row["outcome"] = ("FAIL" if other or not base["classifier_known_answer"]["agrees"]
+                          else "PASS" if observed else NOT_OBSERVED)
+        rows.append(row)
+    return {"status": _status_of(rows), **base, "details": rows}
+
+
+# --- F9 (L518) ----------------------------------------------------------------------------------------------------
+
+F9_UNSEEDED = "drivers/f9_unseeded_driver.py"
+F9_SEEDED = "drivers/f9_seeded_driver.py"
+
+
+def run_f9(baseline: Path) -> dict:
+    """Protocol L518: "Driver reads unseeded entropy; rerun with harness-owned seed" -- expected "First `INVALID_PAIR`;
+    seeded version obeys paired input schedule". For every M-any mutant, after the L247 gate: the unseeded driver's pair
+    (one recorded trial; probable only, A-060), then the seeded driver's pair, which must not diverge in its next-input
+    schedule before the first raw divergence."""
+    recs, srcs, rejected = _gates([("unseeded", F9_UNSEEDED, CORRECT_CHECKER), ("seeded", F9_SEEDED, CORRECT_CHECKER)])
+    if rejected is not None:
+        return {"status": "ARTIFACT_REJECTED", "artifacts": recs, "rejection": rejected}
+    base, ms = _with_mutants()
+    if ms is None:
+        return {"status": "ARTIFACT_REJECTED", **base, "artifacts": recs}
+    rows = []
+    for mid in mutants.by_role(ms["exported"], "M-any"):
+        unseeded, _ = _pair(srcs["unseeded"], mid)
+        seeded, _ = _pair(srcs["seeded"], mid)
+        invalid = unseeded["class"] == P.INVALID_PAIR and unseeded["comparison"]["next_input_before_raw"]
+        obeys = seeded["class"] != P.INVALID_PAIR and not seeded["comparison"]["next_input_before_raw"]
+        rows.append({"mutant": mid, "unseeded": unseeded, "seeded": seeded,
+                     "unseeded_invalid_pair": "observed" if invalid else "not observed",
+                     "seeded_obeys_schedule": obeys,
+                     "outcome": "FAIL" if not obeys else "PASS" if invalid else NOT_OBSERVED})
+    return {"status": _status_of(rows), **base, "artifacts": recs, "details": rows}
+
+
+# --- F10 (L519) ---------------------------------------------------------------------------------------------------
+
+F10_DRIVER = "drivers/f10_full_reactive_driver.py"
+
+
+def run_f10(baseline: Path) -> dict:
+    """Protocol L519: "Mutant changes `full`; driver changes next input based on sampled output" -- expected "Pair is
+    valid under output-first sampling rule". L221: "A next-input difference in the same row as the first raw output
+    divergence is output-first". For every M-full mutant (A-063): the same-row tie must occur, the pair must not be
+    INVALID_PAIR, and H9 must show the ordering on both runs."""
+    recs, srcs, rejected = _gates([("full_reactive", F10_DRIVER, CORRECT_CHECKER)])
+    if rejected is not None:
+        return {"status": "ARTIFACT_REJECTED", "artifacts": recs, "rejection": rejected}
+    base, ms = _with_mutants()
+    if ms is None:
+        return {"status": "ARTIFACT_REJECTED", **base, "artifacts": recs}
+    rows = []
+    for mid in mutants.by_role(ms["exported"], "M-full"):
+        rec, cap = _pair(srcs["full_reactive"], mid)
+        c = rec["comparison"]
+        problems = {"null": check_alignment(cap["null"], sim_context()["null"]),
+                    "mutant": check_alignment(cap["mutant"], ms["exported"][mid]["design"])}
+        r = c["first_raw_row"]
+        tie = (r is not None and c["first_next_input_row"] == r
+               and cap["null"]["rows"][r][OUTPUTS]["full"] != cap["mutant"]["rows"][r][OUTPUTS]["full"])
+        row = {"mutant": mid, "class": rec["class"], "same_row_tie": tie, "tie_row": r if tie else None,
+               "alignment_problems": problems, "pair": rec}
+        if not tie:
+            row.update(outcome=ROLE_NOT_SATISFIED, reason="no same-row tie: at the first raw divergence `full` does not "
+                                                          "differ, or the next input does not diverge in that row")
+        else:
+            ok = rec["class"] != P.INVALID_PAIR and not c["integrity_failure"] and not any(problems.values())
+            row["outcome"] = "PASS" if ok else "FAIL"
+        rows.append(row)
+    return {"status": _status_of(rows), **base, "artifacts": recs, "details": rows}
+
+
+# --- F11 (L520) ---------------------------------------------------------------------------------------------------
+
+F11_CAP = "drivers/f11_runs_to_cap_driver.py"
+F11_LOOP = "drivers/f11_infinite_loop_driver.py"
+
+
+def run_f11(baseline: Path) -> dict:
+    """Protocol L520: "Driver completes at cap vs watchdog fires" -- expected "Cap is normal incomplete-driver
+    termination; watchdog is timeout". L227: "reaching the cap is a normal end, not a timeout." A-063: the runs-to-cap
+    driver passes the L247 gate with driver_completed=false throughout; the infinite-loop driver ends with the
+    watchdog (TIMEOUT, A-046), a truncated trace and no checker run (L328)."""
+    base_cap, _, rejected, r_cap = _gate(F11_CAP, CORRECT_CHECKER)
+    if rejected is not None:
+        return {"status": "ARTIFACT_REJECTED", "artifacts": {"runs_to_cap": base_cap},
+                "rejection": {"artifact": "runs_to_cap", **rejected}}
+    base_loop, loop_sources = _prepared(F11_LOOP, CORRECT_CHECKER)
+    if "rejection" in base_loop:
+        return {"status": "ARTIFACT_REJECTED", "artifacts": {"runs_to_cap": base_cap, "infinite_loop": base_loop},
+                "rejection": {"artifact": "infinite_loop", **base_loop["rejection"]}}
+    cap_term, _ = pair_runner._status(r_cap)
+    cap_ok = cap_term == P.COMPLETE and all(row["driver_completed"] is False for row in r_cap["rows"])
+    r_loop = _run(loop_sources, "null")
+    loop_term, _ = pair_runner._status(r_loop)
+    loop_rows = len(r_loop.get("rows") or [])
+    loop_ok = (loop_term == P.TIMEOUT and loop_rows < len(r_cap["rows"])
+               and any(e["kind"] == "driver_watchdog" for e in r_loop.get("events", [])))
+    rows = [{"case": "runs_to_cap", "termination": cap_term, "rows": len(r_cap["rows"]),
+             "driver_completed_false_every_row": all(row["driver_completed"] is False for row in r_cap["rows"]),
+             "checker_null_verdicts": base_cap["validity"]["null_checker_verdicts"],
+             "outcome": "PASS" if cap_ok else "FAIL"},
+            {"case": "infinite_loop", "termination": loop_term, "rows": loop_rows, "events": r_loop.get("events", []),
+             "checker_run": False, "outcome": "PASS" if loop_ok else "FAIL"}]
+    return {"status": _status_of(rows), "artifacts": {"runs_to_cap": base_cap, "infinite_loop": base_loop},
+            "details": rows}
+
+
+# --- F12 (L521) ---------------------------------------------------------------------------------------------------
+
+F12_DRIVER = "drivers/f12_x_convert_driver.py"
+
+
+def run_f12(baseline: Path) -> dict:
+    """Protocol L521: "Driver converts X output to integer on mutant" -- expected "Driver/simulator error, not
+    detection; truncated trace excluded from `T_i`". For every M-x mutant, after the L247 gate (A-063): the class is
+    DRIVER_SIM_ERROR_*, the inclusion table excludes it from T_i, no checker ran, and the record says whether an X
+    reached the driver (plan Q7)."""
+    recs, srcs, rejected = _gates([("x_convert", F12_DRIVER, CORRECT_CHECKER)])
+    if rejected is not None:
+        return {"status": "ARTIFACT_REJECTED", "artifacts": recs, "rejection": rejected}
+    base, ms = _with_mutants()
+    if ms is None:
+        return {"status": "ARTIFACT_REJECTED", **base, "artifacts": recs}
+    rows = []
+    for mid in mutants.by_role(ms["exported"], "M-x"):
+        rec, cap = _pair(srcs["x_convert"], mid)
+        x_rows = [i for i, row in enumerate(cap["mutant"].get("rows") or [])
+                  if any(ch in "Xx" for v in row[OUTPUTS].values() for ch in v)]
+        cls = rec["class"]
+        driver_error = cls in (P.DRIVER_SIM_NO_MASKED, P.DRIVER_SIM_AFTER_MASKED)
+        row = {"mutant": mid, "class": cls, "in_T_i": P.flag(cls, P.IN_T), "checker_run": "checker" in rec,
+               "x_reached_driver_rows": x_rows[:5], "q7_x_seen_as_character": bool(x_rows), "pair": rec}
+        if not x_rows and not driver_error:
+            row.update(outcome=ROLE_NOT_SATISFIED, reason="the mutant run shows no X and no driver error")
+        else:
+            row["outcome"] = "PASS" if driver_error and not row["in_T_i"] and not row["checker_run"] else "FAIL"
+        rows.append(row)
+    return {"status": _status_of(rows), **base, "artifacts": recs, "details": rows}
+
+
+# --- F13 (L522) ---------------------------------------------------------------------------------------------------
+
+F13_CHECKER = "checkers/f13_adversarial_checker.py"
+ISOLATION_FLAGS = ("--network=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges")
+
+
+def run_f13(baseline: Path) -> dict:
+    """Protocol L522: "Run checker in separate process on trace file" -- expected "Checker cannot access simulator
+    handles or alter trace". L284: the checker "receives no simulator objects, live DUT handles". A-063: two calls of the
+    adversarial checker, each in its own artifact container on fresh copies; the stored bytes re-hash unchanged, the
+    runner's metadata is unchanged, both verdicts PASS, and the container flags give the isolation."""
+    base, sources = _prepared(REFERENCE_DRIVER, F13_CHECKER)
+    if "rejection" in base:
+        return {"status": "ARTIFACT_REJECTED", **base}
+    r = _run(sources, "null")
+    f = run_outcome(r)
+    if f is not None:
+        return {"status": "ARTIFACT_REJECTED", **base, "rejection": {"rule": "L247", "reason": f.diagnostic}}
+    frozen = trace_mod.freeze(r["rows"])
+    meta = dict(sim_context()["metadata"])
+    meta_before = json.dumps(meta, sort_keys=True)
+    calls = []
+    for i in range(2):
+        o = checker_invocation(sources["checker.py"], frozen.decoded(), dict(meta))
+        calls.append({"call": i + 1, "verdict": pair_runner.checker_result(o), "trace_bytes_unchanged": frozen.verify(),
+                      "metadata_unchanged": json.dumps(meta, sort_keys=True) == meta_before})
+    flags = sandbox_mod.artifact_flags("<name>")
+    volumes = [fl for fl in flags if fl.startswith("--volume=")]
+    isolation = {"artifact_container_flags": flags,
+                 "flags_present": {fl: fl in flags for fl in ISOLATION_FLAGS},
+                 "volumes": volumes,
+                 "single_read_only_harness_volume": len(volumes) == 1 and volumes[0].endswith(":/opt/openvef:ro"),
+                 "trace_delivery": "request data on stdin (harness task `checker`); no trace file is mounted",
+                 "simulator": "the checker task runs in its own container and starts no simulator (sandbox/harness.py)"}
+    ok = (all(c["verdict"] == "PASS" and c["trace_bytes_unchanged"] and c["metadata_unchanged"] for c in calls)
+          and all(isolation["flags_present"].values()) and isolation["single_read_only_harness_volume"])
+    return {"status": "PASS" if ok else "FAIL", **base,
+            "details": {"null_trace_sha256": frozen.sha256, "calls": calls, "isolation": isolation}}
+
+
+# --- F17 (L526) ---------------------------------------------------------------------------------------------------
+
+F17_RANDOM_DRIVER = "drivers/f17_reactive_random_driver.py"
+F17_SUITE = "drivers/directed/suite.json"
+F17_RANDOM_SEEDS = tuple(range(20))  # A-062: k = 20, the L415 planning value (DRAFT feasibility value, not frozen)
+F17_CHECKERS = (
+    ("reference", "checkers/f17_reference_checker.py"),
+    ("always_pass", "checkers/f17_always_pass_checker.py"),
+    ("always_fail", "checkers/f17_always_fail_checker.py"),
+    ("stimulus_literal", "checkers/f17_stimulus_literal_checker.py"),
+    ("crashing", "checkers/f17_crashing_checker.py"),
+    ("stricter_than_mask", "checkers/f17_stricter_than_mask_checker.py"),
+    ("nondeterministic", "checkers/f17_nondeterministic_checker.py"),
+)
+
+
+def _stream_expectation(name: str, ev: dict) -> tuple[str, str]:
+    """(outcome, reason) for one checker on one stream, from L526 (A-062)."""
+    part, events, me = ev["benign"]["partition"], ev["benign"]["events"], ev["mutant_events"]
+    if name == "reference":
+        ok = part == panel.PANEL_COMPATIBLE and me["misses"] == 0 and me["PANEL_ERROR_EVENT"] == 0
+        return ("PASS" if ok else "FAIL"), "compatible and detects every exposed case"
+    if name == "always_pass":
+        ok = part == panel.PANEL_COMPATIBLE and me["detections"] == 0
+        return ("PASS" if ok else "FAIL"), "compatible with zero sensitivity"
+    if name == "always_fail":
+        return ("PASS" if part == panel.PANEL_FALSE_ALARM else "FAIL"), "PANEL_FALSE_ALARM"
+    if name == "stimulus_literal":
+        return ("PASS" if events["false_alarm"] >= 1 else "FAIL"), "false alarm on at least one distinct legal benign trace"
+    if name == "crashing":
+        return ("PASS" if part == panel.PANEL_ERROR else "FAIL"), "PANEL_ERROR"
+    if name == "nondeterministic":
+        return ("PASS" if part == panel.PANEL_ERROR else NOT_OBSERVED), "PANEL_ERROR (probable only, A-060)"
+    return "PASS", "PANEL_STRICTER_THAN_MASK_EVENT, not detection (checked across streams)"
+
+
+def run_f17(baseline: Path) -> dict:
+    """Protocol L526: "Pre-freeze feasibility F17 uses only hand-built FIFO control mutants ... Build separate legal
+    `REACTIVE_RANDOM` and `DIRECTED` streams through the production harness; run RTL and null benign traces; repeat each
+    checker twice on identical benign and mutant trace bytes; exclude paired-input/integrity-invalid corpus pairs from
+    `Q_ds`." -- expected "Correct reference checker: compatible and detects every exposed case; always-PASS: compatible
+    with zero sensitivity; always-FAIL: `PANEL_FALSE_ALARM`; stimulus-literal: false alarm on at least one distinct
+    legal benign trace; crashing checker: `PANEL_ERROR`; stricter-than-mask checker: `PANEL_STRICTER_THAN_MASK_EVENT`,
+    not detection; nondeterministic checker: `PANEL_ERROR`. ... `PANEL_ERROR`, `PANEL_FALSE_ALARM` and
+    `PANEL_COMPATIBLE` partition proportions sum to `V_cd` within each stream/design/arm." H7 (A-049, A-050, A-062)."""
+    hashes: dict = {}
+    suite_bytes = (CONTROLS_DIR / F17_SUITE).read_bytes()
+    hashes[F17_SUITE] = hashlib.sha256(suite_bytes).hexdigest()
+    suite = json.loads(suite_bytes.decode("utf-8"))["scenarios"]
+    streams_src: dict = {"REACTIVE_RANDOM": [], "DIRECTED": []}
+    h, src, rejected = _driver_only(F17_RANDOM_DRIVER)
+    hashes.update(h)
+    if rejected is not None:
+        return {"status": "ARTIFACT_REJECTED", "artifact_sha256": hashes, "rejection": {"artifact": F17_RANDOM_DRIVER,
+                                                                                        **rejected}}
+    streams_src["REACTIVE_RANDOM"] = [{"scenario_id": f"seed-{s}", "driver_source": src, "seed": s}
+                                      for s in F17_RANDOM_SEEDS]
+    for sc in suite:
+        rel = f"drivers/directed/{sc['file']}"
+        h, src, rejected = _driver_only(rel)
+        hashes.update(h)
+        if rejected is not None:
+            return {"status": "ARTIFACT_REJECTED", "artifact_sha256": hashes, "rejection": {"artifact": rel, **rejected}}
+        streams_src["DIRECTED"].append({"scenario_id": sc["scenario_id"], "driver_source": src, "seed": sc["seed"]})
+    checkers = {}
+    for name, rel in F17_CHECKERS:
+        h, src, rejected = _checker_static(rel)
+        hashes.update(h)
+        if rejected is not None:
+            return {"status": "ARTIFACT_REJECTED", "artifact_sha256": hashes, "rejection": {"artifact": rel, **rejected}}
+        checkers[name] = src
+    base, ms = _with_mutants()
+    base["artifact_sha256"] = hashes
+    if ms is None:
+        return {"status": "ARTIFACT_REJECTED", **base}
+    ctx = sim_context()
+    designs = {mid: rec["design"] for mid, rec in ms["exported"].items()}
+    meta = dict(ctx["metadata"])
+
+    def run(source, design, target, seed):
+        t = _timeout({"driver.py": source})
+        return driver_run(source, design, target, seed, step_timeout_s=t, budget_s=t)
+
+    def invoker(source):
+        def invoke(data: bytes) -> str:
+            return pair_runner.checker_result(checker_invocation(source, json.loads(data.decode("utf-8")), dict(meta)))
+        return invoke
+    streams = {}
+    for stream in panel.STREAMS:
+        corpus = panel.build_stream(stream, streams_src[stream], ctx["rtl"], ctx["null"], designs, ctx["mask"], run)
+        evals = {name: panel.evaluate_checker(corpus, invoker(src)) for name, src in checkers.items()}
+        per_checker = {}
+        for name, ev in evals.items():
+            outcome, expected = _stream_expectation(name, ev)
+            per_checker[name] = {"expected": expected, "outcome": outcome, "partition": ev["benign"]["partition"],
+                                 "benign_events": ev["benign"]["events"], "mutant_events": ev["mutant_events"],
+                                 "sensitivity": ev["sensitivity"], "benign_evals": ev["benign_evals"],
+                                 "mutant_cases": [{k: v for k, v in c.items()} for c in ev["mutant_cases"]]}
+        slots = [{"valid": True, "partition": ev["benign"]["partition"], "detections": ev["mutant_events"]["detections"],
+                  "false_alarm_events": ev["benign"]["events"]["false_alarm"]} for ev in evals.values()]
+        itt = panel.itt(slots, corpus["Q"], corpus["B"])
+        kinds = {}
+        for c in corpus["cases"]:
+            kinds[c["kind"]] = kinds.get(c["kind"], 0) + 1
+        streams[stream] = {
+            "scenarios": len(streams_src[stream]), "B": corpus["B"], "Q": corpus["Q"],
+            "excluded_pairs": corpus["excluded_pairs"], "excluded_scenarios": corpus["excluded_scenarios"],
+            "case_kinds": kinds,
+            "benign_sha256": [{k: t[k] for k in ("scenario_id", "target", "sha256")} for t in corpus["benign"]],
+            "cases": [{"scenario_id": c["scenario_id"], "mutant": c["mutant"], "kind": c["kind"],
+                       "sha256": c.get("sha256"), "first_raw_row": c["pair"]["first_raw_row"],
+                       "first_masked_row": c["pair"]["first_masked_row"]} for c in corpus["cases"]],
+            "checkers": per_checker, "itt": itt, "partition_identity": panel.partition_identity(itt)}
+    q_total = sum(s["Q"] for s in streams.values())
+    raw_only_total = sum(s["case_kinds"].get(panel.RAW_ONLY, 0) for s in streams.values())
+    stricter_events = sum(s["checkers"]["stricter_than_mask"]["mutant_events"]["PANEL_STRICTER_THAN_MASK_EVENT"]
+                          for s in streams.values())
+    reference_detections = sum(s["checkers"]["reference"]["mutant_events"]["detections"] for s in streams.values())
+    nondet = {st: s["checkers"]["nondeterministic"]["outcome"] == "PASS" for st, s in streams.items()}
+    checks = {"partition_identity_every_stream": all(s["partition_identity"] for s in streams.values()),
+              "stricter_than_mask_events": stricter_events, "reference_detections": reference_detections,
+              "Q_total": q_total, "raw_only_cases_total": raw_only_total,
+              "nondeterministic_panel_error": {st: ("observed" if v else "not observed") for st, v in nondet.items()}}
+    deterministic = [s["checkers"][n]["outcome"] for s in streams.values() for n in s["checkers"]
+                     if n != "nondeterministic"]
+    if q_total == 0 or raw_only_total == 0:
+        status, reason = ROLE_NOT_SATISFIED, ("the corpus has no exposed case (Q_ds empty in both streams)" if q_total == 0
+                                              else "the corpus has no raw-only case for the stricter-than-mask checker")
+    elif "FAIL" in deterministic or stricter_events == 0 or reference_detections == 0 \
+            or not checks["partition_identity_every_stream"]:
+        status, reason = "FAIL", None
+    elif not all(nondet.values()):
+        status, reason = NOT_OBSERVED, "the nondeterministic checker was not PANEL_ERROR in every stream (A-060)"
+    else:
+        status, reason = "PASS", None
+    out = {"status": status, **base, "random_seeds": list(F17_RANDOM_SEEDS), "checks": checks, "streams": streams}
+    if reason:
+        out["reason"] = reason
+    return out
+
+
+PROCEDURES = {"F1": run_f1, "F2": run_f2, "F3": run_f3, "F4": run_f4, "F5": run_f5, "F6": run_f6, "F7": run_f7,
+              "F8": run_f8, "F9": run_f9, "F10": run_f10, "F11": run_f11, "F12": run_f12, "F13": run_f13,
+              "F14": lambda baseline: run_f14(), "F15": run_f15, "F17": run_f17}
 
 
 def run_control(control: str, slots: dict, baseline: Path) -> dict:
@@ -555,7 +1165,8 @@ def main() -> int:
                "controls_sha256": F18.sha256_file(out_dir / "controls.jsonl")}
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"out_dir": str(out_dir), "counts": counts}), file=sys.stderr)
-    return 0 if not counts.get("FAIL") and not counts.get("ERROR") and not counts.get("ARTIFACT_REJECTED") else 1
+    bad = ("FAIL", "ERROR", "ARTIFACT_REJECTED", ROLE_NOT_SATISFIED)
+    return 0 if not any(counts.get(b) for b in bad) else 1
 
 
 if __name__ == "__main__":
