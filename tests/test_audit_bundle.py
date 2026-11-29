@@ -19,7 +19,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 SRC = REPO / "tools" / "build_audit_bundle.py"
 HEAD, SOURCE = "a" * 40, "b" * 40  # different, so one cannot stand in for the other
-RUN = next(line.split('"')[1] for line in SRC.read_text().splitlines() if line.startswith("RUN = "))
+_ns: dict = {}
+exec(SRC.read_text().split("RUNS = ", 1)[1].split("\nPACK", 1)[0].join(("RUNS = ", "\n")), _ns)  # RUNS..BRIEF only
+RUNS, CONTROLS, BRIEF = _ns["RUNS"], _ns["CONTROLS"], _ns["BRIEF"]
 TESTS = "evidence/container-tests-20000101T000000Z"
 
 # Runs the script with subprocess.run answering git calls. argv: script, git state (JSON).
@@ -59,10 +61,16 @@ class BundleBuildTests(unittest.TestCase):
         self.put("src/a.py", b"x = 1\n")
         self.put("tools/build_audit_bundle.py", SRC.read_bytes())
         hashes = {"src/a.py": sha(b"x = 1\n")}
-        self.put(f"{RUN}/results.jsonl", b"{}\n")
-        self.put(f"{RUN}/summary.json", json.dumps(
-            {"source_sha256": hashes, "design_materials": {"file_sha256": {}}, "git_commit": "c" * 40,
-             "results_sha256": sha(b"{}\n")}).encode())
+        self.put(BRIEF, b"# brief\n")
+        for run in RUNS:
+            self.put(f"{run}/results.jsonl", b"{}\n")
+            self.put(f"{run}/summary.json", json.dumps(
+                {"source_sha256": hashes, "design_materials": {"file_sha256": {}}, "git_commit": "c" * 40,
+                 "results_sha256": sha(b"{}\n")}).encode())
+        self.put(f"{CONTROLS}/controls.jsonl", b"{}\n")
+        self.put(f"{CONTROLS}/summary.json", json.dumps(
+            {"source_sha256": hashes, "git_commit": "e" * 40, "counts": {"PASS": 1},
+             "controls_sha256": sha(b"{}\n")}).encode())
         tests = json.dumps({"source_sha256": hashes, "git_commit": "d" * 40, "returncode": 0, "totals": {"pass": 1}}).encode()
         self.put(f"{TESTS}/summary.json", tests)
         self.put(f"{TESTS}/SHA256SUMS", f"{sha(tests)}  summary.json\n".encode())
@@ -90,6 +98,25 @@ class BundleBuildTests(unittest.TestCase):
         self.assertEqual(printed["build_commit"], HEAD)
         self.assertEqual(printed["sha256"], sha(self.zip.read_bytes()))
         self.assertTrue(Path(f"{self.zip}.sha256").read_text().startswith(printed["sha256"]))
+
+    def test_changed_source_or_evidence_exits_1(self):
+        for name, data in (("src/a.py", b"x = 2\n"), (f"{RUNS[0]}/results.jsonl", b"[]\n"),
+                           (f"{RUNS[-1]}/results.jsonl", b"[]\n"), (f"{CONTROLS}/controls.jsonl", b"[]\n")):
+            with self.subTest(changed=name):
+                old = (self.repo / name).read_bytes()
+                self.put(name, data)
+                self.addCleanup(self.put, name, old)
+                result = self.build()
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertRegex(result.stderr, "changed since|does not match|not usable")
+                self.put(name, old)
+
+    def test_missing_brief_exits_1(self):
+        (self.repo / BRIEF).unlink()
+        self.files.remove(BRIEF)
+        result = self.build()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("brief", result.stderr)
 
     def test_dirty_tree_exits_1_and_writes_nothing(self):
         for dirty in ("README.md", "src/a.py"):  # outside and inside the bundled paths

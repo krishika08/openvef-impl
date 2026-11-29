@@ -1,9 +1,10 @@
-"""Build dist/openvef-audit-bundle.zip for the external AI audit (docs/AUDIT-BRIEF.md).
+"""Build dist/openvef-audit-bundle.zip for the external AI audit (brief: BRIEF below; D-044: docs/AUDIT-BRIEF-6.md).
 
 Only files tracked by git are bundled, and the bundled paths must have no uncommitted
-changes. The build fails if a file that the evidence run hashed has changed since the run,
-if the container-test evidence (D-017) is not clean, not intact or not from these sources,
-or if the zip reaches 20 MB. Entries are sorted with fixed timestamps and modes, so the
+changes. The build fails if a file that an evidence run (each of RUNS, and CONTROLS) hashed
+has changed since the run, if a run's results file does not match its summary, if the
+container-test evidence (D-017) is not clean, not intact or not from these sources, or if
+the zip reaches 20 MB. Entries are sorted with fixed timestamps and modes, so the
 same commit gives the same bytes (for the same Python/zlib). Usage:
     python3 tools/build_audit_bundle.py
 """
@@ -17,14 +18,22 @@ import zipfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-RUN = "evidence/run-20261126T144718Z"
+# D-044 item 3: the latest F18 runs on both packs (after the D-042 fix), then the earlier runs the D-042 diffs compare
+# against (evidence/D042-diffs), so tools/diff_runs.py can be rerun on the bundle.
+RUNS = ("evidence/run-20261128T210526Z", "evidence/run-v137-20261128T210331Z",
+        "evidence/run-20261127T134112Z", "evidence/run-v137-20261128T110824Z")
+CONTROLS = "evidence/controls-20261129T095042Z"
+EVIDENCE_EXTRA = ("evidence/D042-diffs",)
+BRIEF = "docs/AUDIT-BRIEF-6.md"
 PACK = "baseline/OpenVEF_Planning_v1_3_6"
+PACK_V137 = "baseline-v1.3.7"  # the adopted pack (D-035) and its label file outside the pack directory
+PROPOSALS = "proposals/v1.3.7"  # the correction records; the candidate pack copy (pack/) is left out
 # Pack files the code, tests, documents or the brief rely on (audit exports omitted).
 PACK_TAGS = ("01", "02", "03", "10", "11", "12", "16", "19", "20", "21", "22", "23", "24", "25", "27", "30", "31",
              "32", "33", "34", "36", "38", "50", "54", "56", "57", "58")
 TESTS = max((p.parent for p in (REPO / "evidence").glob("container-tests-*/summary.json")), default=REPO / "missing").relative_to(REPO).as_posix()
-PATHS = ["src", "runner", "sandbox", "tests", "tools", "docs", "design", RUN, TESTS, "requirements.in", "requirements.lock",
-         "CLAUDE.md"]
+PATHS = ["src", "runner", "sandbox", "tests", "tools", "docs", "design", *RUNS, CONTROLS, *EVIDENCE_EXTRA, TESTS,
+         "requirements.in", "requirements.lock", "CLAUDE.md"]
 OUT = REPO / "dist" / "openvef-audit-bundle.zip"
 LIMIT = 20_000_000
 
@@ -38,21 +47,36 @@ def sha(data: bytes) -> str:
 
 
 def main() -> int:
-    pack = [p for p in git("ls-files", "-z", PACK).split("\0") if p
-            and (p.startswith(f"{PACK}/41_F18_Fixture_Inputs/") or Path(p).name[:3] in {t + "_" for t in PACK_TAGS})]
+    def pack_files(root: str) -> list[str]:  # audit exports omitted; unnumbered labels, sums and changelogs kept
+        return [p for p in git("ls-files", "-z", root).split("\0") if p
+                and ("/41_F18_Fixture_Inputs/" in p or Path(p).name[:3] in {t + "_" for t in PACK_TAGS}
+                     or not Path(p).name[:2].isdigit())]
+    proposals = [p for p in git("ls-files", "-z", PROPOSALS).split("\0") if p and not p.startswith(f"{PROPOSALS}/pack/")]
+    pack = [*pack_files(PACK), *pack_files(PACK_V137), *proposals]
     names = sorted({p for p in git("ls-files", "-z", "--", *PATHS).split("\0") if p} | set(pack))
-    if git("status", "--porcelain", "--", *PATHS, PACK):
+    if git("status", "--porcelain", "--", *PATHS, PACK, PACK_V137, PROPOSALS):
         sys.exit("uncommitted changes in the bundled paths")
     if git("status", "--porcelain"):  # D-020: refuse to build on a dirty tree (any path)
         sys.exit("working tree is not clean (D-020: refuse to build on a dirty tree)")
     files = {n: (REPO / n).read_bytes() for n in names}
-    summary = json.loads(files[f"{RUN}/summary.json"])
-    changed = [n for n, h in {**summary["source_sha256"], **summary["design_materials"]["file_sha256"]}.items()
-               if n not in files or sha(files[n]) != h]
-    if changed:
-        sys.exit(f"changed since the evidence run: {changed}")
-    if sha(files[f"{RUN}/results.jsonl"]) != summary["results_sha256"]:
-        sys.exit("results.jsonl does not match the run summary")
+    if BRIEF not in files:
+        sys.exit(f"the brief {BRIEF} is not committed")
+    runs = {}
+    for run in RUNS[:2]:  # the current runs: their sources must be the bundled sources
+        summary = json.loads(files[f"{run}/summary.json"])
+        changed = [n for n, h in {**summary["source_sha256"], **summary["design_materials"]["file_sha256"]}.items()
+                   if n not in files or sha(files[n]) != h]
+        if changed:
+            sys.exit(f"changed since the evidence run {run}: {changed}")
+        runs[run] = summary["git_commit"]
+    for run in RUNS:  # every bundled run, current or earlier, must be intact
+        summary = json.loads(files[f"{run}/summary.json"])
+        if sha(files[f"{run}/results.jsonl"]) != summary["results_sha256"]:
+            sys.exit(f"{run}/results.jsonl does not match the run summary")
+    controls = json.loads(files[f"{CONTROLS}/summary.json"])
+    changed = [n for n, h in controls["source_sha256"].items() if n not in files or sha(files[n]) != h]
+    if changed or sha(files[f"{CONTROLS}/controls.jsonl"]) != controls["controls_sha256"]:
+        sys.exit(f"controls evidence not usable: changed since the run {changed}, or controls.jsonl does not match")
     tests = json.loads(files[f"{TESTS}/summary.json"])
     stale = [n for n, h in tests["source_sha256"].items() if n not in files or sha(files[n]) != h]
     sums = dict(reversed(l.split("  ", 1)) for l in files[f"{TESTS}/SHA256SUMS"].decode().splitlines())
@@ -60,8 +84,10 @@ def main() -> int:
     if stale or sums != have or "+" in tests["git_commit"] or tests["returncode"] != 0:
         sys.exit(f"container-test evidence not usable: stale {stale}, intact {sums == have}, {tests['git_commit']}, {tests['returncode']}")
     info = {"container_tests": TESTS, "container_tests_commit": tests["git_commit"], "container_tests_totals": tests["totals"],
-            "brief": "docs/AUDIT-BRIEF.md", "evidence_run": RUN, "evidence_commit": summary["git_commit"],
-            "source_commit": git("log", "-1", "--format=%H", "--", *PATHS, PACK).strip(),
+            "brief": BRIEF, "evidence_runs": runs, "earlier_runs": list(RUNS[2:]),
+            "controls_run": CONTROLS, "controls_commit": controls["git_commit"], "controls_counts": controls["counts"],
+            "dev005_inventory": "docs/DEV-005-inventory.json",
+            "source_commit": git("log", "-1", "--format=%H", "--", *PATHS, PACK, PACK_V137, PROPOSALS).strip(),
             "build_commit": git("rev-parse", "HEAD").strip(),  # D-020: git HEAD at build time (clean tree)
             "files": len(files),
             "disclosure": "AI-assisted audit. The auditor must not be the implementation author (Claude, Anthropic)."}
