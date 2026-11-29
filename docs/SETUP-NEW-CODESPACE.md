@@ -116,6 +116,17 @@ from the first build's `518f54d1…`; that does not matter, because the host int
 
 ## 4. Host tests (development run)
 
+A fresh codespace clone is world-writable (`drwxrwxrwx`). The harness permission guard
+(`check_harness_permissions` in `src/openvef/sandbox.py`, and the same check in
+`runner/run_f18_container.sh`) refuses a group- or other-writable `sandbox/`, so remove group and
+other write first. Found in the second codespace on 29 Nov 2026: without it, 126 host tests errored
+with `SandboxUnavailable: .../sandbox is group- or other-writable`. The guard is unchanged.
+
+```bash
+chmod -R go-w /workspaces/openvef-impl
+find /workspaces/openvef-impl/sandbox -perm /022   # expect no output
+```
+
 ```bash
 .venv/bin/python -I -m unittest discover -s tests -p 'test_*.py'
 ```

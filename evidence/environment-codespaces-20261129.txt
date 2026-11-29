@@ -1,0 +1,6 @@
+recorded_utc: 2026-11-29T09:38:35Z
+Python 3.11.18 (main, Nov 29 2026, 09:36:52) [GCC 13.3.0]
+Linux codespaces-7a2a16 6.8.0-1070-azure #78~22.04.1-Ubuntu SMP Thu Sep 24 18:46:45 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+85be57c6adbbd8f9f9968ed4d9e68d8439d6330c46150b164eddb7562156e76f  /home/codespace/.pyenv/versions/3.11.18/bin/python3.11
+pyenv_commit: fc6046ccd0721c0ea258e11c9320515cee13f4d7
+source: https://www.python.org/ftp/python/3.11.18/Python-3.11.18.tar.xz (built by pyenv)
