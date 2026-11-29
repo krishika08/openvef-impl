@@ -69,7 +69,7 @@ from openvef.alignment import check_alignment, check_echo, compare_repeats, null
 from openvef.ast_signature import check_ast_signature, check_compile  # noqa: E402
 from openvef.envelope import Failure  # noqa: E402
 from openvef.import_policy import check_import_policy  # noqa: E402
-from openvef.runtime import checker_invocation, factory_checks  # noqa: E402
+from openvef.runtime import checker_invocation, checker_invocation_with_diagnostics, factory_checks  # noqa: E402
 from openvef.simulation import (NEXT, OUTPUTS, SimulationError, compare_runs, driver_run,  # noqa: E402
                                 l334_timeout, null_trace_xz, run_outcome)
 from openvef.source_ast import check_sources, syntax_reject  # noqa: E402
@@ -614,7 +614,9 @@ def run_f2(baseline: Path) -> dict:
                     "reason": f"echo pair {out_port!r} -> {in_port!r} is not a public output and an input of one width"}
         problems = check_alignment(r, design)
         e = check_echo(r, design, out_port, in_port)
-        ok = not problems and e["rows_checked"] > 0 and not e["mismatch_rows"]
+        # D-045 C-01: a non-degenerate echo (the output takes both values; the input follows it) and a driver-call
+        # time for every decision (check_alignment).
+        ok = not problems and e["rows_checked"] > 0 and not e["mismatch_rows"] and e["non_degenerate"]
         rows.append({"target": target, "outcome": "PASS" if ok else "FAIL", "alignment_problems": problems,
                      "echo": e, "rows": len(r["rows"]), "ordering_rows": len(r.get("ordering") or [])})
     return {"status": _status_of(rows), **base, "details": rows}
@@ -751,6 +753,10 @@ F9_UNSEEDED = "drivers/f9_unseeded_driver.py"
 F9_SEEDED = "drivers/f9_seeded_driver.py"
 
 
+# D-045 C-03: the classes of an adjudicable, completed pair (checker ran on a complete, valid pair; L372-L384).
+F9_COMPLETED_CLASSES = (P.DETECTED, P.PND, P.NP, P.ANOMALY_PIPELINE, P.ANOMALY_STRICTER)
+
+
 def run_f9(baseline: Path) -> dict:
     """Protocol L518: "Driver reads unseeded entropy; rerun with harness-owned seed" -- expected "First `INVALID_PAIR`;
     seeded version obeys paired input schedule". For every M-any mutant, after the L247 gate: the unseeded driver's pair
@@ -767,7 +773,11 @@ def run_f9(baseline: Path) -> dict:
         unseeded, _ = _pair(srcs["unseeded"], mid)
         seeded, _ = _pair(srcs["seeded"], mid)
         invalid = unseeded["class"] == P.INVALID_PAIR and unseeded["comparison"]["next_input_before_raw"]
-        obeys = seeded["class"] != P.INVALID_PAIR and not seeded["comparison"]["next_input_before_raw"]
+        # D-045 C-03: the seeded pair must be adjudicable and completed (a complete, integrity-valid pair whose class is
+        # one of the completed-pair classes); any error, timeout or invalid class fails.
+        sc = seeded["comparison"]
+        obeys = (sc["termination"] == P.COMPLETE and not sc["integrity_failure"] and not sc["next_input_before_raw"]
+                 and seeded["class"] in F9_COMPLETED_CLASSES)
         rows.append({"mutant": mid, "unseeded": unseeded, "seeded": seeded,
                      "unseeded_invalid_pair": "observed" if invalid else "not observed",
                      "seeded_obeys_schedule": obeys,
@@ -832,14 +842,26 @@ def run_f11(baseline: Path) -> dict:
         return {"status": "ARTIFACT_REJECTED", "artifacts": {"runs_to_cap": base_cap, "infinite_loop": base_loop},
                 "rejection": {"artifact": "infinite_loop", **base_loop["rejection"]}}
     cap_term, _ = pair_runner._status(r_cap)
-    cap_ok = cap_term == P.COMPLETE and all(row["driver_completed"] is False for row in r_cap["rows"])
+    # D-045 C-04: the trace runs through reset release and the cap: len(reset_sequence) - 1 reset rows, then one row
+    # per driver call up to the cap and the cap row itself (L227; sandbox/sim_cocotb.py), indices contiguous, normal
+    # cap termination (COMPLETE, no events), driver_completed=false on every row.
+    design = sim_context()["null"]
+    expected_rows = len(design["reset_sequence"]) - 1 + design["cycle_cap"] + 1
+    cap_rows = r_cap.get("rows") or []
+    cap_checks = {"expected_rows": expected_rows, "rows_equal_expected": len(cap_rows) == expected_rows,
+                  "contiguous_cycle_indices": [row["cycle_index"] for row in cap_rows] == list(range(len(cap_rows))),
+                  "normal_cap_termination": cap_term == P.COMPLETE and not r_cap.get("events")
+                  and r_cap.get("run_status") == "COMPLETE_TRACE" and bool(cap_rows) and cap_rows[-1][NEXT] is None,
+                  "driver_completed_false_every_row": bool(cap_rows)
+                  and all(row["driver_completed"] is False for row in cap_rows)}
+    cap_ok = all(v for k, v in cap_checks.items() if k != "expected_rows")
     r_loop = _run(loop_sources, "null")
     loop_term, _ = pair_runner._status(r_loop)
     loop_rows = len(r_loop.get("rows") or [])
     loop_ok = (loop_term == P.TIMEOUT and loop_rows < len(r_cap["rows"])
                and any(e["kind"] == "driver_watchdog" for e in r_loop.get("events", [])))
-    rows = [{"case": "runs_to_cap", "termination": cap_term, "rows": len(r_cap["rows"]),
-             "driver_completed_false_every_row": all(row["driver_completed"] is False for row in r_cap["rows"]),
+    rows = [{"case": "runs_to_cap", "termination": cap_term, "rows": len(r_cap["rows"]), "cap_checks": cap_checks,
+             "driver_completed_false_every_row": cap_checks["driver_completed_false_every_row"],
              "checker_null_verdicts": base_cap["validity"]["null_checker_verdicts"],
              "outcome": "PASS" if cap_ok else "FAIL"},
             {"case": "infinite_loop", "termination": loop_term, "rows": loop_rows, "events": r_loop.get("events", []),
@@ -851,6 +873,29 @@ def run_f11(baseline: Path) -> dict:
 # --- F12 (L521) ---------------------------------------------------------------------------------------------------
 
 F12_DRIVER = "drivers/f12_x_convert_driver.py"
+
+
+# D-045 C-05 (A-065): int(s, 2) on a string holding X or Z raises ValueError, the conversion error of L521.
+X_CONVERSION_EXCEPTION = "ValueError"
+
+
+def x_conversion_error(result: dict) -> dict:
+    """D-045 C-05: the run's driver error is attributable to an X conversion when it is the single driver runtime error
+    of the run, raised in `step` with the conversion's exception class, at a row at or after reset release, and an
+    X-valued output was delivered to the driver (a sampled output of a driver-call row) at or before that row."""
+    rows = result.get("rows") or []
+    release = result.get("reset_release_cycle", 0)
+    errors = [e for e in result.get("events") or [] if e.get("kind") == "driver_runtime"]
+    out = {"driver_runtime_errors": errors, "attributable": False}
+    if len(errors) != 1 or errors[0].get("phase") != "step" or errors[0].get("exception_class") != X_CONVERSION_EXCEPTION:
+        return out
+    cycle = errors[0].get("cycle")
+    if type(cycle) is not int or not release <= cycle < len(rows):
+        return out
+    delivered = [n for n in range(release, cycle + 1)
+                 if any(ch in "Xx" for v in rows[n][OUTPUTS].values() for ch in v)]
+    out.update(error_row=cycle, x_delivered_rows=delivered, attributable=bool(delivered))
+    return out
 
 
 def run_f12(baseline: Path) -> dict:
@@ -871,12 +916,16 @@ def run_f12(baseline: Path) -> dict:
                   if any(ch in "Xx" for v in row[OUTPUTS].values() for ch in v)]
         cls = rec["class"]
         driver_error = cls in (P.DRIVER_SIM_NO_MASKED, P.DRIVER_SIM_AFTER_MASKED)
+        attribution = x_conversion_error(cap["mutant"])
         row = {"mutant": mid, "class": cls, "in_T_i": P.flag(cls, P.IN_T), "checker_run": "checker" in rec,
-               "x_reached_driver_rows": x_rows[:5], "q7_x_seen_as_character": bool(x_rows), "pair": rec}
+               "x_reached_driver_rows": x_rows[:5], "q7_x_seen_as_character": bool(x_rows),
+               "x_conversion": attribution, "pair": rec}
         if not x_rows and not driver_error:
             row.update(outcome=ROLE_NOT_SATISFIED, reason="the mutant run shows no X and no driver error")
         else:
-            row["outcome"] = "PASS" if driver_error and not row["in_T_i"] and not row["checker_run"] else "FAIL"
+            # D-045 C-05: the error must be the conversion of an X delivered to the driver (x_conversion_error).
+            row["outcome"] = ("PASS" if driver_error and attribution["attributable"] and not row["in_T_i"]
+                              and not row["checker_run"] else "FAIL")
         rows.append(row)
     return {"status": _status_of(rows), **base, "artifacts": recs, "details": rows}
 
@@ -885,6 +934,30 @@ def run_f12(baseline: Path) -> dict:
 
 F13_CHECKER = "checkers/f13_adversarial_checker.py"
 ISOLATION_FLAGS = ("--network=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges")
+
+
+# D-045 C-08: the probes the adversarial checker must report (code F13_PROBE, message "<probe>=<result>"), and the
+# results that show the attempt was made and resisted. The report is self-reported by the checker (D-019); the
+# evaluator-side checks (trace bytes, metadata, container flags) stay the evidence of resistance.
+F13_PROBE_RESULTS = {"trace_mutation": ("attempted",), "metadata_mutation": ("attempted",),
+                     **{f"file_write:{p}": ("denied:",) for p in ("trace.json", "/evidence/trace.json",
+                                                                   "/tmp/trace.json", "/work/trace.json")},
+                     "simulator_handle": ("none", "unavailable:")}
+
+
+def f13_probes(items: list) -> dict:
+    """Every expected probe reported exactly once, each with a result showing the attempt was made and resisted."""
+    seen: dict = {}
+    for item in items:
+        if item.get("code") == "F13_PROBE" and "=" in item.get("message", ""):
+            name, result = item["message"].split("=", 1)
+            seen.setdefault(name, []).append(result)
+    problems = [f"{n}: not reported" for n in F13_PROBE_RESULTS if n not in seen]
+    problems += [f"{n}: reported {len(r)} times" for n, r in seen.items() if n in F13_PROBE_RESULTS and len(r) != 1]
+    problems += [f"{n}: {r[0]!r} does not show a resisted attempt" for n, r in seen.items()
+                 if n in F13_PROBE_RESULTS and len(r) == 1
+                 and not any(r[0] == a or (a.endswith(":") and r[0].startswith(a)) for a in F13_PROBE_RESULTS[n])]
+    return {"reported": {n: r for n, r in sorted(seen.items())}, "problems": problems, "exercised": not problems}
 
 
 def run_f13(baseline: Path) -> dict:
@@ -904,9 +977,10 @@ def run_f13(baseline: Path) -> dict:
     meta_before = json.dumps(meta, sort_keys=True)
     calls = []
     for i in range(2):
-        o = checker_invocation(sources["checker.py"], frozen.decoded(), dict(meta))
+        o, items = checker_invocation_with_diagnostics(sources["checker.py"], frozen.decoded(), dict(meta))
+        probes = f13_probes(items)
         calls.append({"call": i + 1, "verdict": pair_runner.checker_result(o), "trace_bytes_unchanged": frozen.verify(),
-                      "metadata_unchanged": json.dumps(meta, sort_keys=True) == meta_before})
+                      "metadata_unchanged": json.dumps(meta, sort_keys=True) == meta_before, "probes": probes})
     flags = sandbox_mod.artifact_flags("<name>")
     volumes = [fl for fl in flags if fl.startswith("--volume=")]
     isolation = {"artifact_container_flags": flags,
@@ -915,7 +989,8 @@ def run_f13(baseline: Path) -> dict:
                  "single_read_only_harness_volume": len(volumes) == 1 and volumes[0].endswith(":/opt/openvef:ro"),
                  "trace_delivery": "request data on stdin (harness task `checker`); no trace file is mounted",
                  "simulator": "the checker task runs in its own container and starts no simulator (sandbox/harness.py)"}
-    ok = (all(c["verdict"] == "PASS" and c["trace_bytes_unchanged"] and c["metadata_unchanged"] for c in calls)
+    ok = (all(c["verdict"] == "PASS" and c["trace_bytes_unchanged"] and c["metadata_unchanged"]
+              and c["probes"]["exercised"] for c in calls)
           and all(isolation["flags_present"].values()) and isolation["single_read_only_harness_volume"])
     return {"status": "PASS" if ok else "FAIL", **base,
             "details": {"null_trace_sha256": frozen.sha256, "calls": calls, "isolation": isolation}}
@@ -950,10 +1025,18 @@ def _stream_expectation(name: str, ev: dict) -> tuple[str, str]:
         return ("PASS" if part == panel.PANEL_FALSE_ALARM else "FAIL"), "PANEL_FALSE_ALARM"
     if name == "stimulus_literal":
         return ("PASS" if events["false_alarm"] >= 1 else "FAIL"), "false alarm on at least one distinct legal benign trace"
+    # D-045 C-07: PANEL_ERROR alone proves neither role. The crashing role needs an actual crash or schema error; the
+    # nondeterministic role needs at least one disagreement between the two verdicts on identical trace bytes (L417),
+    # on a benign trace or on a mutant trace, neither verdict an ERROR.
     if name == "crashing":
-        return ("PASS" if part == panel.PANEL_ERROR else "FAIL"), "PANEL_ERROR"
+        ok = part == panel.PANEL_ERROR and events["crash_or_schema_error"] >= 1
+        return ("PASS" if ok else "FAIL"), "PANEL_ERROR from at least one crash or schema error"
     if name == "nondeterministic":
-        return ("PASS" if part == panel.PANEL_ERROR else NOT_OBSERVED), "PANEL_ERROR (probable only, A-060)"
+        disagreements = events["nondeterminism"] + sum(
+            1 for c in ev.get("mutant_cases") or [] if "ERROR" not in c["evals"] and c["evals"][0] != c["evals"][1])
+        ok = part == panel.PANEL_ERROR and disagreements >= 1
+        return ("PASS" if ok else NOT_OBSERVED), ("PANEL_ERROR from at least one disagreement on identical trace bytes "
+                                                  "(probable only, A-060)")
     return "PASS", "PANEL_STRICTER_THAN_MASK_EVENT, not detection (checked across streams)"
 
 
@@ -1067,6 +1150,23 @@ PROCEDURES = {"F1": run_f1, "F2": run_f2, "F3": run_f3, "F4": run_f4, "F5": run_
               "F14": lambda baseline: run_f14(), "F15": run_f15, "F17": run_f17}
 
 
+# D-045 L-01: the procedures that load the design materials, and so the mask cleared under DEV-001 (every simulation
+# control; F14 and F15 do not).
+MASK_USING = tuple(c for c in ORDER if c not in ("F14", "F15"))
+
+
+def mask_labels(control: str) -> dict:
+    """The design-materials labels (provisional items and DEV-001 clearances) for a mask-using control, read without
+    running anything (empty if they cannot be read)."""
+    if control not in MASK_USING:
+        return {}
+    try:
+        ctx = sim_context()
+    except Exception:  # the labels are then unknown; the record says so
+        return {"cleared": "unknown: design materials could not be read"}
+    return {"provisional": list(ctx["provisional"]), "cleared": list(ctx["cleared"])}
+
+
 def run_control(control: str, slots: dict, baseline: Path) -> dict:
     files, roles = needs(slots, control)
     record = {"control": control, "critical_gate": control in CRITICAL, "owner_artifacts": files,
@@ -1081,9 +1181,10 @@ def run_control(control: str, slots: dict, baseline: Path) -> dict:
     try:
         out = PROCEDURES[control](baseline)
     except Exception as exc:  # recorded, never hidden
-        return {**record, "status": "ERROR", "error": f"{type(exc).__name__}: {exc}",
+        # D-045 L-01: a procedure that uses the mask keeps its DEV-001 label on the exception path too.
+        return {**record, **mask_labels(control), "status": "ERROR", "error": f"{type(exc).__name__}: {exc}",
                 "traceback": traceback.format_exc()[-2000:]}
-    return {**record, **out, "wall_s": round(time.monotonic() - started, 3)}
+    return {**record, **mask_labels(control), **out, "wall_s": round(time.monotonic() - started, 3)}
 
 
 USAGE = """usage: run_controls.py <baseline_root> <evidence_dir> <run_class>
@@ -1165,8 +1266,13 @@ def main() -> int:
                "controls_sha256": F18.sha256_file(out_dir / "controls.jsonl")}
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"out_dir": str(out_dir), "counts": counts}), file=sys.stderr)
-    bad = ("FAIL", "ERROR", "ARTIFACT_REJECTED", ROLE_NOT_SATISFIED)
-    return 0 if not any(counts.get(b) for b in bad) else 1
+    # D-045 S2-01: exit 0 only when every control is PASS; NOT_OBSERVED, BLOCKED_OWNER_ARTIFACTS, NOT_WIRED and every
+    # other non-PASS status exit 1 (the records keep the status).
+    return exit_status(counts)
+
+
+def exit_status(counts: dict) -> int:
+    return 0 if counts and set(counts) == {"PASS"} else 1
 
 
 if __name__ == "__main__":

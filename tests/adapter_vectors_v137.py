@@ -85,6 +85,13 @@ VECTORS = {
          EVALUATOR),
         (vec({"a": "0", "b": "01"}, predicate=pred(TOY_SOURCE, function="missing")), EVALUATOR),
         (vec({"a": "1", "b": "00"}, predicate=pred(TOY_SOURCE, sha="0" * 64)), EVALUATOR),  # OD-2 hash gate: not run
+        # D-045 S1-01 (re-audit #6 counterexample): a sampled X reaches the predicate, which judges it
+        (vec({"a": "0"}, widths={"a": 1}, sampled={"busy": "X"},
+             predicate=pred("def legal(vector, sampled):\n    return sampled['busy'] != 'X'\n", function="legal")),
+         invalid("ILLEGAL_PROTOCOL_STATE")),
+        (vec({"a": "1", "b": "00"}, sampled={"busy": "Z"}), PASSED),        # Z is not 1: legal under TOY
+        (vec({"a": "1", "b": "00"}, sampled={"busy": "1", "q": "0XZ1"}), invalid("ILLEGAL_PROTOCOL_STATE")),
+        (vec({"a": "X", "b": "00"}, sampled={"busy": "X"}), invalid("ILLEGAL_SYMBOL")),  # X stays illegal when driven
     ],
 }
 
@@ -131,6 +138,13 @@ BOUNDARIES = {
          PASSED, vec({"a": "0", "b": "11"}, widths={"a": 1, "b": 0}), OUTSIDE),
         ("each mapping a port name to its bit string", "sampled_outputs", vec({"a": "1", "b": "11"}, sampled={"busy": "0"}),
          PASSED, vec({"a": "1", "b": "11"}, sampled={"busy": "2"}), OUTSIDE),
+        # D-045 S1-01: the four states are the domain of a sampled output; lower-case x/z and other letters are not
+        ("Preserve four-state `0`, `1`, `X`, `Z` values distinctly", "sampled_outputs",
+         vec({"a": "1", "b": "11"}, sampled={"busy": "Z"}), PASSED,
+         vec({"a": "1", "b": "11"}, sampled={"busy": "z"}), OUTSIDE),
+        ("Preserve four-state `0`, `1`, `X`, `Z` values distinctly", "sampled_outputs",
+         vec({"a": "0", "b": "11"}, sampled={"busy": "X"}), PASSED,
+         vec({"a": "0", "b": "11"}, sampled={"busy": "x"}), OUTSIDE),
         ("`language` = `python3.11`", "legal_input_predicate", vec({"a": "0", "b": "10"}, predicate=pred(TOY_SOURCE)),
          PASSED, vec({"a": "0", "b": "10"}, predicate=pred(TOY_SOURCE, language="python3.12")), OUTSIDE),
         ("`source_sha256`, the lowercase hexadecimal SHA-256 of `source` in UTF-8", "legal_input_predicate",

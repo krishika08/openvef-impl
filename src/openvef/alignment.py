@@ -61,7 +61,13 @@ def check_alignment(result: dict, design: dict) -> list[str]:
     if [t["row"] for t in ordering] != list(range(len(rows))):
         problems.append("ordering records do not cover the rows one to one")
         return problems
+    release = len(design["reset_sequence"]) - 1
     for n, t in enumerate(ordering):
+        # D-045 C-01: every driver decision needs its own driver-call time (L223 "prove the actual ordering"); a row
+        # after reset release with a scheduled vector is a decision unless the driver had already completed.
+        decision = n >= release and rows[n][NEXT] is not None and not (n > 0 and rows[n - 1]["driver_completed"])
+        if decision and "driver_call_ns" not in t:
+            problems.append(f"row {n}: driver decision without a driver-call time")
         if t.get("sample_phase") != "ReadOnly":
             problems.append(f"row {n}: outputs not sampled in ReadOnly")
         if t["sample_ns"] != t["edge_ns"]:
@@ -82,8 +88,10 @@ def check_alignment(result: dict, design: dict) -> list[str]:
 
 def check_echo(result: dict, design: dict, output_port: str, input_port: str) -> dict:
     """F2: for every row where the driver made a decision, the consumed `input_port` at
-    edge n+1 equals `output_port` sampled after edge n. Returns the rows checked and any
-    mismatches."""
+    edge n+1 equals `output_port` sampled after edge n. Returns the rows checked, any
+    mismatches, and whether the echo is non-degenerate (D-045 C-01): over the checked rows
+    the sampled output takes at least two distinct values, so the input follows a changing
+    output and a constant input cannot agree with a constant output by coincidence."""
     rows = result.get("rows") or []
     release = len(design["reset_sequence"]) - 1
     checked, mismatches = [], []
@@ -93,7 +101,9 @@ def check_echo(result: dict, design: dict, output_port: str, input_port: str) ->
         checked.append(n)
         if rows[n + 1][INPUTS].get(input_port) != rows[n][OUTPUTS].get(output_port):
             mismatches.append(n)
-    return {"output": output_port, "input": input_port, "rows_checked": len(checked), "mismatch_rows": mismatches}
+    values = sorted({rows[n][OUTPUTS].get(output_port) for n in checked}, key=str)
+    return {"output": output_port, "input": input_port, "rows_checked": len(checked), "mismatch_rows": mismatches,
+            "output_values": values, "non_degenerate": len(values) >= 2}
 
 
 def comparable(result: dict) -> dict:

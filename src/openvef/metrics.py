@@ -146,6 +146,18 @@ def check_identities(rows: list[dict], slots: list[Slot], mutants: dict[str, lis
     keys = Counter((r["slot"], r["mutant"]) for r in rows)
     check("one class per scheduled slot × mutant", "ledger", all(v == 1 for v in keys.values()),
           f"{sum(v > 1 for v in keys.values())} duplicated")
+    # D-045 C-06: the expected key set is built from the scheduled slots and each design's mutant list alone, never
+    # from the rows, and the observed (arm, design, slot, mutant) keys must equal it exactly: none missing, none
+    # duplicated, none unexpected (L524).
+    scheduled = [(s.arm, s.design, s.slot_id, m) for s in slots for m in mutants[s.design]]
+    expected = set(scheduled)
+    observed = Counter((r.get("arm"), r.get("design"), r.get("slot"), r.get("mutant")) for r in rows)
+    missing, unexpected = expected - set(observed), set(observed) - expected
+    duplicated = [k for k, v in observed.items() if v > 1]
+    check("ledger keys = scheduled slot × mutant (× arm × design), exactly", "ledger",
+          not missing and not unexpected and not duplicated and len(expected) == len(scheduled),
+          f"{len(missing)} missing, {len(unexpected)} unexpected, {len(duplicated)} duplicated"
+          + ("" if len(expected) == len(scheduled) else ", a scheduled slot id or mutant id repeats"))
     check("every class is a defined ledger class", "ledger", all(r["class"] in P.INCLUSION for r in rows))
     for arm, design in sorted({(s.arm, s.design) for s in slots}):
         scope = f"{arm}/{design}"

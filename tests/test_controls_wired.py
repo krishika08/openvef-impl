@@ -109,8 +109,11 @@ class PairControlTests(unittest.TestCase):
         self.assertEqual(self.run_control(RC.run_f10, [tie], caps, problems=["row 1: x"])["status"], "FAIL")
 
     def test_f12_driver_error_outside_t(self):
+        # D-045 C-05: the X reaches the driver at row 1 and the conversion error is raised there
         caps = [{"mutant": {"rows": [row(), {**row(), "outputs_after_edge_n": {**row()["outputs_after_edge_n"],
-                                                                              "almost_full": "X"}}]}}]
+                                                                              "almost_full": "X"}}],
+                            "reset_release_cycle": 1, "events": [{"kind": "driver_runtime", "phase": "step",
+                                                                 "exception_class": "ValueError", "cycle": 1}]}}]
         ok = {"class": P.DRIVER_SIM_NO_MASKED, "comparison": comparison()}
         self.assertEqual(self.run_control(RC.run_f12, [ok], caps)["status"], "PASS")
         detected = {"class": P.DETECTED, "comparison": comparison(), "checker": "FAIL"}
@@ -134,8 +137,9 @@ class PairControlTests(unittest.TestCase):
 
 
 class F17ExpectationTests(unittest.TestCase):
-    def ev(self, partition, detections=0, misses=0, false_alarm=0, errors=0):
-        return {"benign": {"partition": partition, "events": {"false_alarm": false_alarm}},
+    def ev(self, partition, detections=0, misses=0, false_alarm=0, errors=0, crash=0, nondet=0):
+        return {"benign": {"partition": partition, "events": {"false_alarm": false_alarm, "crash_or_schema_error": crash,
+                                                              "nondeterminism": nondet}},
                 "mutant_events": {"detections": detections, "misses": misses, "PANEL_ERROR_EVENT": errors,
                                   "PANEL_STRICTER_THAN_MASK_EVENT": 0}}
 
@@ -148,9 +152,9 @@ class F17ExpectationTests(unittest.TestCase):
         self.assertEqual(e("always_fail", self.ev(panel.PANEL_FALSE_ALARM))[0], "PASS")
         self.assertEqual(e("stimulus_literal", self.ev(panel.PANEL_FALSE_ALARM, false_alarm=1))[0], "PASS")
         self.assertEqual(e("stimulus_literal", self.ev(panel.PANEL_COMPATIBLE))[0], "FAIL")
-        self.assertEqual(e("crashing", self.ev(panel.PANEL_ERROR))[0], "PASS")
+        self.assertEqual(e("crashing", self.ev(panel.PANEL_ERROR, crash=1))[0], "PASS")  # D-045 C-07
         self.assertEqual(e("crashing", self.ev(panel.PANEL_COMPATIBLE))[0], "FAIL")
-        self.assertEqual(e("nondeterministic", self.ev(panel.PANEL_ERROR))[0], "PASS")
+        self.assertEqual(e("nondeterministic", self.ev(panel.PANEL_ERROR, nondet=1))[0], "PASS")  # D-045 C-07
         self.assertEqual(e("nondeterministic", self.ev(panel.PANEL_COMPATIBLE))[0], RC.NOT_OBSERVED)
 
     def test_seed_count_is_the_planning_value(self):

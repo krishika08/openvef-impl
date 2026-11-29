@@ -63,9 +63,19 @@ def allowed(argv: list, tag: str) -> bool:
     return argv == ["run", *sandbox.eda_flags(names[0]), tag, *sandbox.HARNESS_EDA_COMMAND]
 
 
+def launched(argv: list, tag: str, image_id: str) -> list:
+    """D-045 (L-S5-1): an allowed `docker run` starts the verified image ID in place of the tag (the image position
+    follows the flags); other allowed commands are unchanged."""
+    if argv[:1] != ["run"]:
+        return list(argv)
+    i = argv.index(tag)
+    return [*argv[:i], image_id, *argv[i + 1:]]
+
+
 class Broker:
-    def __init__(self, path: str, tag: str, log: Path):
+    def __init__(self, path: str, tag: str, log: Path, image_id: str):
         self.tag, self.log, self.refused, self.count, self.lock = tag, open(log, "w"), 0, 0, threading.Lock()
+        self.image_id = image_id
         self.sock = socket.socket(socket.AF_UNIX)
         self.sock.bind(path)
         self.sock.listen(16)
@@ -81,11 +91,13 @@ class Broker:
         request = json.loads(conn.makefile("rb").readline())
         argv, stdin = request["argv"], base64.b64decode(request["stdin"])
         rc, out, err, gone = 125, b"", b"refused by the test broker\n", False
-        if allowed(argv, self.tag):
+        ok = allowed(argv, self.tag)
+        if ok:
             with tempfile.TemporaryFile() as fin, tempfile.TemporaryFile() as fout, tempfile.TemporaryFile() as ferr:
                 fin.write(stdin)
                 fin.seek(0)
-                p = subprocess.Popen(["docker", *argv], stdin=fin, stdout=fout, stderr=ferr)
+                p = subprocess.Popen(["docker", *launched(argv, self.tag, self.image_id)], stdin=fin, stdout=fout,
+                                     stderr=ferr)
                 while p.poll() is None:  # the client going away kills the docker CLI, as a direct call would
                     if not gone and select.select([conn], [], [], 0.02)[0] and not conn.recv(1):
                         gone = True
@@ -99,7 +111,8 @@ class Broker:
             self.refused += 1
         with self.lock:
             self.count += 1
-            self.log.write(json.dumps({"argv": ["docker", *argv], "stdin_sha256": sha(stdin), "stdin_bytes": len(stdin),
+            self.log.write(json.dumps({"argv": ["docker", *argv], "launched_image": self.image_id if ok and argv[:1] == ["run"] else None,
+                                       "stdin_sha256": sha(stdin), "stdin_bytes": len(stdin),
                                        "returncode": rc, "stdout_sha256": sha(out), "client_gone": gone,
                                        "seconds": round(time.monotonic() - t, 3)}) + "\n")
             self.log.flush()
@@ -120,12 +133,17 @@ def main() -> int:
         sys.exit(f"pinned-image guard failed: {guard.stderr.strip()}")
     sandbox.check_harness_permissions()
     image = json.loads(out_of("docker", "image", "inspect", tag))[0]
+    # D-045 (L-S5-1): containers start by the verified, immutable image ID, never by the mutable tag.
+    pinned = next(l.split("=", 1)[1].strip() for l in (REPO / "tools" / "pinned-image.conf").read_text().splitlines()
+                  if l.startswith("PINNED_IMAGE_ID="))
+    if image["Id"] != pinned:
+        sys.exit(f"image ID {image['Id']} is not the pinned ID {pinned}")
     started = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     out = Path(os.environ.get("OPENVEF_EVIDENCE_ROOT", REPO / "evidence")) / f"container-tests-{started}"
     out.mkdir()
     (out / "image-guard.txt").write_text(guard.stdout, encoding="utf-8")
     sockdir = tempfile.mkdtemp(prefix="ovf-broker-")
-    broker = Broker(f"{sockdir}/sock", tag, out / "docker-commands.jsonl")
+    broker = Broker(f"{sockdir}/sock", tag, out / "docker-commands.jsonl", image["Id"])
     # Not "openvef-*": a test requires that no such container is left running.
     name = f"ovf-container-tests-{uuid.uuid4().hex[:8]}"
     command = ["docker", "run", "--rm", "--network=none", "--read-only", "--cap-drop=ALL",
@@ -135,7 +153,7 @@ def main() -> int:
                "--env=PYTHONDONTWRITEBYTECODE=1", "--env=PYTHONUNBUFFERED=1",
                "--env=PATH=/shim:/usr/local/bin:/usr/bin:/bin", f"--volume={REPO}:{REPO}:ro",
                f"--volume={REPO}/tools/container_tests:/shim:ro", f"--volume={sockdir}:/broker",
-               f"--volume={out}:/evidence:rw", "--workdir=/tmp", f"--name={name}", tag,
+               f"--volume={out}:/evidence:rw", "--workdir=/tmp", f"--name={name}", image["Id"],
                "python", "-I", "/shim/inner.py", str(REPO), "/evidence"]
     with open(out / "run.log", "wb") as log:
         rc = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT).returncode

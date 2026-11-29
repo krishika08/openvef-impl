@@ -49,8 +49,20 @@ def checker_invocation(checker_source: str, trace: Any, metadata: Any,
                        timeout_s: float = DEFAULT_TIMEOUT_S) -> CheckerOutcome | Failure:
     """One null invocation in its own container. A Failure means the runtime signature
     check of check_trace failed (AST_SIGNATURE)."""
+    return checker_invocation_with_diagnostics(checker_source, trace, metadata, timeout_s)[0]
+
+
+def checker_invocation_with_diagnostics(checker_source: str, trace: Any, metadata: Any,
+                                        timeout_s: float = DEFAULT_TIMEOUT_S) -> tuple[CheckerOutcome | Failure, list]:
+    """checker_invocation, plus the well-formed diagnostic items the checker returned (D-045 C-08; used by F13). The
+    items come from the process in which the checker ran, so they are self-reported (D-019)."""
     r = run_harness({"task": "checker", "checker_source": checker_source, "trace": trace, "metadata": metadata},
                     timeout_s)
+    items = list((r.result or {}).get("diagnostics") or []) if not r.timed_out else []
+    return _checker_outcome(r), items
+
+
+def _checker_outcome(r) -> CheckerOutcome | Failure:
     if r.timed_out:
         return CHECKER_TIMEOUT
     if r.result is None:

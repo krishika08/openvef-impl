@@ -85,7 +85,9 @@ DOMAINS = {
                                                            "each value is a string"]},
         "input_port_widths": {"lines": [("30", 83)], "terms": ["each input port name mapped to its width",
                                                                "the value length equals the port width"]},
-        "sampled_outputs": {"lines": [("30", 83)], "terms": ["each mapping a port name to its bit string"]},
+        "sampled_outputs": {"lines": [("30", 83), ("02", 223)],  # D-045 S1-01: sampled outputs are four-state
+                            "terms": ["each mapping a port name to its bit string",
+                                      "Preserve four-state `0`, `1`, `X`, `Z` values distinctly"]},
         "legal_input_predicate": {"lines": [("30", 83)], "terms": [
             "one Python 3.11 function of two dictionaries", "`language` = `python3.11`",
             "returns the exact Boolean `True` for a legal vector and `False` otherwise",

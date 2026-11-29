@@ -99,7 +99,15 @@ def classify_return(value) -> dict:
                 and isinstance(item["code"], str) and isinstance(item["message"], str)
                 and (item["cycle"] is None or type(item["cycle"]) is int)
                 and (item["clause_id"] is None or isinstance(item["clause_id"], str)))
-    return {"verdict": value["verdict"], "malformed_items": sum(not item_ok(i) for i in value["diagnostics"])}
+    # D-045 C-08: the well-formed items (at most DIAGNOSTICS_RETURNED, plain data) are passed back as well, so that a
+    # control (F13) can observe what its checker reports; malformed items are still only counted and discarded.
+    kept = [{k: i[k] for k in ("code", "message", "cycle", "clause_id")}
+            for i in value["diagnostics"] if item_ok(i)][:DIAGNOSTICS_RETURNED]
+    return {"verdict": value["verdict"], "malformed_items": sum(not item_ok(i) for i in value["diagnostics"]),
+            "diagnostics": kept}
+
+
+DIAGNOSTICS_RETURNED = 64
 
 
 def task_checker(request: dict) -> dict:

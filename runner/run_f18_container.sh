@@ -68,6 +68,11 @@ TAG="openvef-sandbox:$(cd "$REPO" && sha256sum sandbox/Dockerfile requirements.l
 # saved in the run directory as image-guard.txt.
 IMAGE_GUARD=$("$REPO/tools/ensure_pinned_image.sh" "$TAG")
 IMAGE_ID=$(docker image inspect "$TAG" --format '{{.Id}}')
+# D-045 (L-S5-1): every container below is started by this verified, immutable image ID, never by the mutable tag, so a
+# retag after the guard cannot change the image a run uses. The ID must equal the pinned ID.
+PINNED_IMAGE_ID=$(sed -n 's/^PINNED_IMAGE_ID=//p' "$REPO/tools/pinned-image.conf")
+[[ "$IMAGE_ID" =~ ^sha256:[0-9a-f]{64}$ && "$IMAGE_ID" = "$PINNED_IMAGE_ID" ]] || {
+  echo "image ID $IMAGE_ID is not the pinned ID $PINNED_IMAGE_ID" >&2; exit 2; }
 BASE_DIGEST=$(sed -n 's/^FROM \(python@sha256:[0-9a-f]\{64\}\)$/\1/p' "$REPO/sandbox/Dockerfile")
 [ -n "$BASE_DIGEST" ] || { echo "Dockerfile FROM is not pinned by digest" >&2; exit 2; }
 
@@ -140,7 +145,7 @@ run_artifact() {  # run_artifact <timeout_s> <b64 request> [eda]  -> prints one 
     mapfile -t flags < <(artifact_flags "$name"); cmd=(python -I /opt/openvef/harness.py)
   fi
   set +e
-  printf '%s' "$req" | base64 -d | timeout "$t" docker run "${flags[@]}" "$TAG" "${cmd[@]}" \
+  printf '%s' "$req" | base64 -d | timeout "$t" docker run "${flags[@]}" "$IMAGE_ID" "${cmd[@]}" \
     >"$out" 2>"$err"
   rc=$?
   set -e
@@ -157,7 +162,7 @@ run_artifact() {  # run_artifact <timeout_s> <b64 request> [eda]  -> prints one 
 cleanup() { docker rm -f "$RNAME" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
-coproc RUNNER { docker run "${RUNNER_FLAGS[@]}" "${ENV_ARGS[@]}" "$TAG" \
+coproc RUNNER { docker run "${RUNNER_FLAGS[@]}" "${ENV_ARGS[@]}" "$IMAGE_ID" \
   python -I "/opt/openvef-repo/runner/$RUNNER_SCRIPT" /baseline /evidence "$RUN_CLASS" "${PACK_ARGS[@]}"; }
 RUNNER_IN=${RUNNER[1]}
 RPID=$RUNNER_PID

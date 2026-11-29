@@ -396,7 +396,9 @@ ADAPTERS = (
 # D-024: the pack selects the table. v1.3.7-candidate adds rows whose contracts cite candidate text only
 # (runner/adapters_v137.py); v1.3.6 uses ADAPTERS unchanged.
 PACKS = {
-    "v1.3.6": {"index_sha256": INDEX_SHA256, "adapters": ADAPTERS, "label": None},
+    # D-045 S1-02: every v1.3.6 run record carries the D-034 label (DEV-004); `label` stays None (it marks v1.3.7 paths)
+    "v1.3.6": {"index_sha256": INDEX_SHA256, "adapters": ADAPTERS, "label": None,
+               "gate_label": "v1.3.6 gate recorded as met; gaps DEV-004"},
     "v1.3.7-candidate": {"index_sha256": "b43da9263e690951754526d8bd334680df96db5bb20a9c19fd4f01f681d4c65d",
                          "adapters": tuple((req, opt, adapters_v137.REPLACEMENTS.get(fn.__name__, fn))
                                            for req, opt, fn in ADAPTERS) + adapters_v137.ROWS,
@@ -589,6 +591,8 @@ def main() -> int:
         "command": [sys.executable, *sys.argv],
         "sandbox": SANDBOX,
     }
+    if pack_info.get("gate_label"):  # D-045 S1-02 (D-034)
+        meta["gate_label"] = pack_info["gate_label"]
     if pack_info["label"]:  # D-024: v1.3.6 records are unchanged; a v1.3.7 run says what it ran (D-035)
         meta["pack"] = pack
         meta["pack_label"] = pack_info["label"]
@@ -636,6 +640,8 @@ def main() -> int:
             note, extra, sr = self_reported_parts(note, RUNTIME_BASIS)
             rec = {"fixture_id": entry["fixture_id"], "descriptor_sha256": entry["sha256"], "status": status,
                    "expected": expected, "actual": actual, "note": note, **extra}
+            if pack_info.get("gate_label"):  # D-045 S1-02 (D-034)
+                rec["gate_label"] = pack_info["gate_label"]
             if pack_info["label"]:
                 rec["pack_label"] = pack_info["label"]
                 # D-026, D-027: every record says whether its path is PACK-DERIVED, OWNER-DECIDED (rests on an OD

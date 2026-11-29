@@ -70,7 +70,14 @@ def _in_domain(ok: bool, name: str) -> None:
 
 
 def _bits(value: Any) -> bool:
+    """A driven-input bit string: `0` and `1` only (30 L83 (d): X/Z are prohibited on driven inputs)."""
     return isinstance(value, str) and value != "" and set(value) <= {"0", "1"}
+
+
+def _four_state(value: Any) -> bool:
+    """A sampled-output bit string (D-045 S1-01): the four states `0`, `1`, `X`, `Z`, kept distinct (02 L223); 30 L83's
+    X/Z prohibition is on driven inputs only."""
+    return isinstance(value, str) and value != "" and set(value) <= {"0", "1", "X", "Z"}
 
 
 def _expectation(key: str) -> dict:
@@ -143,7 +150,7 @@ def adapt_legal_input(desc: dict, validator) -> Failure:
     _in_domain(isinstance(widths, dict) and len(widths) > 0
                and all(isinstance(k, str) and type(w) is int and w >= 1 for k, w in widths.items()),
                "input_port_widths")
-    _in_domain(isinstance(sampled, dict) and all(isinstance(k, str) and _bits(v) for k, v in sampled.items()),
+    _in_domain(isinstance(sampled, dict) and all(isinstance(k, str) and _four_state(v) for k, v in sampled.items()),
                "sampled_outputs")
     _in_domain(isinstance(spec, dict) and set(spec) == PREDICATE_KEYS and spec["language"] == PREDICATE_LANGUAGE
                and isinstance(spec["function"], str) and spec["function"].isidentifier()

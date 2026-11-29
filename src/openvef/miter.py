@@ -270,7 +270,12 @@ def replay_driver(cex: dict, design: dict) -> str:
 
 
 def replay_agrees(cex: dict, pair: dict) -> dict:
-    """F4: the simulator's first masked divergence is at the predicted row."""
+    """F4: the simulator's first masked divergence is at the predicted row, on a valid replay (D-045 C-02): no trace
+    integrity failure, no next-input divergence before the first raw divergence (L221: such a pair is invalid), and a
+    complete termination (a truncated replay cannot show where the masked divergence first appears)."""
     predicted = cex["predicted_masked_divergence_row"]
-    return {"predicted_row": predicted, "observed_row": pair.get("first_masked_row"),
-            "agrees": pair.get("first_masked_row") == predicted}
+    valid = {"no_integrity_failure": pair.get("integrity_failure") is False,
+             "no_next_input_before_raw": pair.get("next_input_before_raw") is False,
+             "complete_termination": pair.get("termination") == "COMPLETE"}
+    return {"predicted_row": predicted, "observed_row": pair.get("first_masked_row"), "replay_valid": valid,
+            "agrees": pair.get("first_masked_row") == predicted and all(valid.values())}
