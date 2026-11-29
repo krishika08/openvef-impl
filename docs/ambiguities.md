@@ -2720,3 +2720,5 @@ verbatim:
 Recording the implementation as AI-audit cleared under this rule is the owners' act. Claude does not mark it cleared.
 The rule does not change the severity scale. Under DEV-002 the audit is by an AI model, not a human: L555 (5) stays
 not done, L271 stays unmet (DEV-001), and F18 is not passed.
+
+**What was done.** Item 1: stopping rule recorded alone (`1507e1f`). Item 2: `docs/AUDIT-BRIEF-6.md` (`857afc7`), scope S1–S6, the control-breaking task and the DEV-005 labelling check; `tools/build_audit_bundle.py` extended to both packs' latest runs, the earlier runs the D-042 diffs compare, the D-042 diffs, the controls run and the v1.3.7 pack. Item 3: container tests `container-tests-20261129T113950Z` at `857afc7` (522 pass, 3 skipped, 0 refused); bundle `dist/openvef-audit-bundle.zip` SHA-256 `47389c92546cac85ef835642e7d9ef20a520cd87e51207b70132f71db5d710fd`, 642 files, `build_commit` `2496465`, clean tree, rebuilt byte-identically from a separate worktree; release `audit6-47389c92` (https://github.com/krishika08/openvef-impl/releases/tag/audit6-47389c92), asset digest equal. The audit itself has not been performed.
