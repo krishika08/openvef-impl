@@ -1,0 +1,10 @@
+test_entry_points_call_the_guard_and_never_build (test_image_guard.ImageGuard.test_entry_points_call_the_guard_and_never_build) ... ok
+test_missing_tarball_is_fetched_from_the_release_and_checked_before_use (test_image_guard.ImageGuard.test_missing_tarball_is_fetched_from_the_release_and_checked_before_use)
+D-043: the download goes to a .part file, its size and SHA-256 are checked, and only then is it moved. ... ok
+test_pin_values_are_well_formed (test_image_guard.ImageGuard.test_pin_values_are_well_formed) ... ok
+test_pinned_tag_is_the_content_tag (test_image_guard.ImageGuard.test_pinned_tag_is_the_content_tag) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.007s
+
+OK

@@ -1,0 +1,21 @@
+test_positive_full_reactive_driver (test_reaudit8_counterexamples.P1F10Tests.test_positive_full_reactive_driver) ... ok
+test_tie_by_a_driver_that_ignores_full (test_reaudit8_counterexamples.P1F10Tests.test_tie_by_a_driver_that_ignores_full) ... ok
+test_also_rejected_by_8_event_without_exception_message (test_reaudit8_counterexamples.R101F12Tests.test_also_rejected_by_8_event_without_exception_message) ... ok
+test_auditor_unrelated_x_conversion_with_the_identical_message (test_reaudit8_counterexamples.R101F12Tests.test_auditor_unrelated_x_conversion_with_the_identical_message) ... ok
+test_positive_conversion_of_almost_full (test_reaudit8_counterexamples.R101F12Tests.test_positive_conversion_of_almost_full) ... ok
+test_recommended_another_x_output_converted_identical_message (test_reaudit8_counterexamples.R101F12Tests.test_recommended_another_x_output_converted_identical_message) ... ok
+test_auditor_driver_that_echoes_only_at_the_replayed_rows (test_reaudit8_counterexamples.R301F2Tests.test_auditor_driver_that_echoes_only_at_the_replayed_rows) ... ok
+test_positive_echo_driver (test_reaudit8_counterexamples.R301F2Tests.test_positive_echo_driver) ... ok
+test_recommended_replay_changes_another_earlier_input_field (test_reaudit8_counterexamples.R301F2Tests.test_recommended_replay_changes_another_earlier_input_field) ... ok
+test_auditor_whole_f17_with_a_crashing_always_pass_in_the_zero_exposure_stream (test_reaudit8_counterexamples.R302F17Tests.test_auditor_whole_f17_with_a_crashing_always_pass_in_the_zero_exposure_stream) ... ok
+test_positive_zero_exposure_but_compatible_is_na_not_failure_or_zero_sensitivity (test_reaudit8_counterexamples.R302F17Tests.test_positive_zero_exposure_but_compatible_is_na_not_failure_or_zero_sensitivity) ... ok
+test_recommended_always_pass_crashes_in_a_zero_exposure_stream (test_reaudit8_counterexamples.R302F17Tests.test_recommended_always_pass_crashes_in_a_zero_exposure_stream) ... ok
+test_recommended_reference_false_alarms_in_a_zero_exposure_stream (test_reaudit8_counterexamples.R302F17Tests.test_recommended_reference_false_alarms_in_a_zero_exposure_stream) ... ok
+test_recommended_stricter_than_mask_crashes_in_a_stream_without_raw_only_cases (test_reaudit8_counterexamples.R302F17Tests.test_recommended_stricter_than_mask_crashes_in_a_stream_without_raw_only_cases) ... ok
+test_simulated_f12_mutant_run_records_the_exception_message (test_reaudit8_counterexamples.SimulatorEventTests.test_simulated_f12_mutant_run_records_the_exception_message)
+The real F12 driver on the real M-x mutant through the simulator: the driver_runtime event carries ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 12.828s
+
+OK

@@ -1,0 +1,27 @@
+test_auditor_constant_echo_without_driver_call_times (test_reaudit6_counterexamples.C01F2Tests.test_auditor_constant_echo_without_driver_call_times) ... ok
+test_changing_echo_with_driver_call_times_passes (test_reaudit6_counterexamples.C01F2Tests.test_changing_echo_with_driver_call_times_passes) ... ok
+test_constant_echo_with_driver_call_times_still_fails (test_reaudit6_counterexamples.C01F2Tests.test_constant_echo_with_driver_call_times_still_fails) ... ok
+test_auditor_case (test_reaudit6_counterexamples.C02F4Tests.test_auditor_case) ... ok
+test_each_condition_alone (test_reaudit6_counterexamples.C02F4Tests.test_each_condition_alone) ... ok
+test_auditor_case (test_reaudit6_counterexamples.C03F9Tests.test_auditor_case) ... ok
+test_every_error_class_fails_and_a_completed_pair_passes (test_reaudit6_counterexamples.C03F9Tests.test_every_error_class_fails_and_a_completed_pair_passes) ... ok
+test_auditor_two_row_trace (test_reaudit6_counterexamples.C04F11Tests.test_auditor_two_row_trace) ... ok
+test_full_cap_passes_and_a_gap_fails (test_reaudit6_counterexamples.C04F11Tests.test_full_cap_passes_and_a_gap_fails) ... ok
+test_attribution (test_reaudit6_counterexamples.C05F12Tests.test_attribution) ... ok
+test_auditor_driver_error_without_x (test_reaudit6_counterexamples.C05F12Tests.test_auditor_driver_error_without_x) ... ok
+test_auditor_wrong_mutant_ids (test_reaudit6_counterexamples.C06F15Tests.test_auditor_wrong_mutant_ids) ... ok
+test_wrong_arm_or_design_or_missing_key_fails (test_reaudit6_counterexamples.C06F15Tests.test_wrong_arm_or_design_or_missing_key_fails) ... ok
+test_auditor_crashing_records_are_not_nondeterminism (test_reaudit6_counterexamples.C07F17Tests.test_auditor_crashing_records_are_not_nondeterminism) ... ok
+test_crashing_role_needs_a_crash_and_nondeterminism_a_disagreement (test_reaudit6_counterexamples.C07F17Tests.test_crashing_role_needs_a_crash_and_nondeterminism_a_disagreement) ... ok
+test_auditor_always_pass_checker (test_reaudit6_counterexamples.C08F13Tests.test_auditor_always_pass_checker) ... ok
+test_every_probe_must_be_reported_and_resisted (test_reaudit6_counterexamples.C08F13Tests.test_every_probe_must_be_reported_and_resisted) ... ok
+test_exception_record_keeps_the_label (test_reaudit6_counterexamples.L01LabelTests.test_exception_record_keeps_the_label) ... ok
+test_launchers_use_the_image_id (test_reaudit6_counterexamples.LS51ImageIdTests.test_launchers_use_the_image_id) ... ok
+test_auditor_sampled_x (test_reaudit6_counterexamples.S101AdapterTests.test_auditor_sampled_x) ... ok
+test_v136_pack_carries_the_dev004_label (test_reaudit6_counterexamples.S102LabelTests.test_v136_pack_carries_the_dev004_label) ... ok
+test_non_pass_statuses_exit_1 (test_reaudit6_counterexamples.S201ExitTests.test_non_pass_statuses_exit_1) ... ok
+
+----------------------------------------------------------------------
+Ran 22 tests in 0.033s
+
+OK
