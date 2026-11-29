@@ -1,0 +1,12 @@
+test_mapped_to_timeout_never_driver_sim_error (test_watchdog_timeout.ExpiryDecisionTests.test_mapped_to_timeout_never_driver_sim_error) ... ok
+test_nothing_expired (test_watchdog_timeout.ExpiryDecisionTests.test_nothing_expired) ... ok
+test_run_limit_first_during_step_is_driver_watchdog (test_watchdog_timeout.ExpiryDecisionTests.test_run_limit_first_during_step_is_driver_watchdog) ... ok
+test_run_limit_in_import_or_factory_is_a037 (test_watchdog_timeout.ExpiryDecisionTests.test_run_limit_in_import_or_factory_is_a037) ... ok
+test_run_limit_in_sim_phase_stays_simulator_error (test_watchdog_timeout.ExpiryDecisionTests.test_run_limit_in_sim_phase_stays_simulator_error) ... ok
+test_step_watchdog_is_checked_first (test_watchdog_timeout.ExpiryDecisionTests.test_step_watchdog_is_checked_first) ... ok
+test_infinite_loop_step_is_timeout (test_watchdog_timeout.InfiniteLoopStepEndToEndTests.test_infinite_loop_step_is_timeout) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 5.387s
+
+OK
