@@ -2687,3 +2687,36 @@ image and tarball were not touched.
 **What changes.** No evaluator code, frozen value, pack text, control file or evidence changes. The pinned image ID
 and tarball hash are unchanged (D-028). The host interpreter rebuilt in the new codespace is development only and may
 have a different SHA-256 from the first build (`518f54d1…`).
+
+## D-044 — Final implementation re-audit #6 and its stopping rule (DECIDED)
+
+**Owner decision by Krishika**, 29 Nov 2026. Takes effect under D-008. Ayush's ratification is pending; it stays the
+single entry in AUDIT-READINESS.md. Recorded by Claude Code at Krishika's instruction. Re-audit #6 uses the same AI
+audit process as #1–#5 (DEV-002): an AI model other than Claude, operated by Krishika. Verbatim:
+
+> "D-044 by Krishika: final implementation re-audit (#6), the same AI audit process as #1–#5 (DEV-002).
+> 1. Record the stopping rule now, before building, in ambiguities.md and the brief: "If
+>    implementation re-audit #6 finds no BLOCKER, MAJOR or MINOR finding, the Phase 1 implementation
+>    is recorded as AI-audit cleared; every LIMITATION is disclosed. This is not the L555(5) human
+>    independent audit." Commit it alone.
+> 2. Write docs/AUDIT-BRIEF-6.md scoped to every implementation change since re-audit #5's bundle
+>    (5bdc25ea): v1.3.7 runner/adapters (D-024 to D-035), the control harness and wiring (D-036 to
+>    D-041), the D-041 Yosys memory limit, the D-042 watchdog fix with its F18 diffs, D-043 setup and
+>    image fetch, plus regression of all prior findings. Ask the auditor to try to break the control
+>    procedures (can a control PASS when its target behaviour is absent?), and to check that DEV-005
+>    labelling is complete.
+> 3. Build the bundle with tools/build_audit_bundle.py, including the latest F18 runs on both packs,
+>    controls-20261129T095042Z, the container tests, the DEV-005 inventory and the D042 diffs.
+>    Clean-tree guard, build_commit. Publish release audit6-<first 8 of sha>. Push.
+> Report the release URL and the SHA-256."
+
+**Stopping rule** (item 1), recorded before the bundle is built, here and in `docs/AUDIT-BRIEF-6.md` section 0,
+verbatim:
+
+> "If implementation re-audit #6 finds no BLOCKER, MAJOR or MINOR finding, the Phase 1 implementation
+> is recorded as AI-audit cleared; every LIMITATION is disclosed. This is not the L555(5) human
+> independent audit."
+
+Recording the implementation as AI-audit cleared under this rule is the owners' act. Claude does not mark it cleared.
+The rule does not change the severity scale. Under DEV-002 the audit is by an AI model, not a human: L555 (5) stays
+not done, L271 stays unmet (DEV-001), and F18 is not passed.
