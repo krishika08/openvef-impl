@@ -2806,3 +2806,5 @@ from the pack text and the harness record, and not because they make a control p
    checks remain the evidence of resistance.
 6. **F17 nondeterminism**: a disagreement on identical bytes is two non-ERROR verdicts that differ, on a benign trace
    or on a mutant trace (each is evaluated twice on the same bytes, L417, L435).
+
+**Re-audit #7 bundle (D-045, last item).** `docs/AUDIT-BRIEF-7.md` (D-044 stopping rule unchanged, section 0); bundle `dist/openvef-audit-bundle.zip` SHA-256 `6a083229f0b7ed5f46530c24c9d15ef2e9bfb5e9ba55f406b9b93257ff2f1f8d`, 648 files, `build_commit` `2af55ab`, clean tree, rebuilt byte-identically from a separate worktree; release `audit7-6a083229` (https://github.com/krishika08/openvef-impl/releases/tag/audit7-6a083229), asset digest equal. The audit itself has not been performed.
