@@ -1,0 +1,117 @@
+D-047: tests/test_reaudit8_counterexamples.py (SHA-256 7baa05859ccbc0bc6e76c011694410b2eee4422523f3c1283718e2a0a73ed816) run with unittest -v on the audited re-audit #8 code (bundle da344d31, build_commit 4db7dd1; worktree at 117211b, whose src/runner/sandbox/tools/tests/design equal 4db7dd1). Host .venv CPython 3.11.18; development run, not evidence. Recorded 2026-11-29T19:11:49Z.
+The Docker-backed SimulatorEventTests is skipped here (the scratch worktree is not readable by the sandbox uid, so the harness guard refuses it); it passes on the #8 code too, since D-046 already carried the message into the event. Its sensitivity is shown separately in sim-event-propagation-removed-run.txt.
+
+test_positive_full_reactive_driver (test_reaudit8_counterexamples.P1F10Tests.test_positive_full_reactive_driver) ... ok
+test_tie_by_a_driver_that_ignores_full (test_reaudit8_counterexamples.P1F10Tests.test_tie_by_a_driver_that_ignores_full) ... FAIL
+test_also_rejected_by_8_event_without_exception_message (test_reaudit8_counterexamples.R101F12Tests.test_also_rejected_by_8_event_without_exception_message) ... ok
+test_auditor_unrelated_x_conversion_with_the_identical_message (test_reaudit8_counterexamples.R101F12Tests.test_auditor_unrelated_x_conversion_with_the_identical_message) ... FAIL
+test_positive_conversion_of_almost_full (test_reaudit8_counterexamples.R101F12Tests.test_positive_conversion_of_almost_full) ... ok
+test_recommended_another_x_output_converted_identical_message (test_reaudit8_counterexamples.R101F12Tests.test_recommended_another_x_output_converted_identical_message) ... FAIL
+test_auditor_driver_that_echoes_only_at_the_replayed_rows (test_reaudit8_counterexamples.R301F2Tests.test_auditor_driver_that_echoes_only_at_the_replayed_rows) ... FAIL
+test_positive_echo_driver (test_reaudit8_counterexamples.R301F2Tests.test_positive_echo_driver) ... ok
+test_recommended_replay_changes_another_earlier_input_field (test_reaudit8_counterexamples.R301F2Tests.test_recommended_replay_changes_another_earlier_input_field) ... FAIL
+test_auditor_whole_f17_with_a_crashing_always_pass_in_the_zero_exposure_stream (test_reaudit8_counterexamples.R302F17Tests.test_auditor_whole_f17_with_a_crashing_always_pass_in_the_zero_exposure_stream) ... FAIL
+test_positive_zero_exposure_but_compatible_is_na_not_failure_or_zero_sensitivity (test_reaudit8_counterexamples.R302F17Tests.test_positive_zero_exposure_but_compatible_is_na_not_failure_or_zero_sensitivity) ... ok
+test_recommended_always_pass_crashes_in_a_zero_exposure_stream (test_reaudit8_counterexamples.R302F17Tests.test_recommended_always_pass_crashes_in_a_zero_exposure_stream) ... FAIL
+test_recommended_reference_false_alarms_in_a_zero_exposure_stream (test_reaudit8_counterexamples.R302F17Tests.test_recommended_reference_false_alarms_in_a_zero_exposure_stream) ... FAIL
+test_recommended_stricter_than_mask_crashes_in_a_stream_without_raw_only_cases (test_reaudit8_counterexamples.R302F17Tests.test_recommended_stricter_than_mask_crashes_in_a_stream_without_raw_only_cases) ... FAIL
+test_simulated_f12_mutant_run_records_the_exception_message (test_reaudit8_counterexamples.SimulatorEventTests.test_simulated_f12_mutant_run_records_the_exception_message)
+The real F12 driver on the real M-x mutant through the simulator: the driver_runtime event carries ... skipped 'Docker (artifact containers) not available'
+
+======================================================================
+FAIL: test_tie_by_a_driver_that_ignores_full (test_reaudit8_counterexamples.P1F10Tests.test_tie_by_a_driver_that_ignores_full)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-workspaces-openvef-impl/26057d35-d19f-4534-aba1-119195f99368/scratchpad/old8/tests/test_reaudit8_counterexamples.py", line 260, in test_tie_by_a_driver_that_ignores_full
+    self.assertNotEqual(self.f10(TIMED), "PASS")
+AssertionError: 'PASS' == 'PASS'
+
+======================================================================
+FAIL: test_auditor_unrelated_x_conversion_with_the_identical_message (test_reaudit8_counterexamples.R101F12Tests.test_auditor_unrelated_x_conversion_with_the_identical_message)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-workspaces-openvef-impl/26057d35-d19f-4534-aba1-119195f99368/scratchpad/old8/tests/test_reaudit8_counterexamples.py", line 140, in test_auditor_unrelated_x_conversion_with_the_identical_message
+    self.assertEqual(self.f12(run, F12_OTHER), "FAIL")
+AssertionError: 'PASS' != 'FAIL'
+- PASS
++ FAIL
+
+
+======================================================================
+FAIL: test_recommended_another_x_output_converted_identical_message (test_reaudit8_counterexamples.R101F12Tests.test_recommended_another_x_output_converted_identical_message)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-workspaces-openvef-impl/26057d35-d19f-4534-aba1-119195f99368/scratchpad/old8/tests/test_reaudit8_counterexamples.py", line 145, in test_recommended_another_x_output_converted_identical_message
+    self.assertEqual(self.f12(run, F12_OTHER), "FAIL")
+AssertionError: 'PASS' != 'FAIL'
+- PASS
++ FAIL
+
+
+======================================================================
+FAIL: test_auditor_driver_that_echoes_only_at_the_replayed_rows (test_reaudit8_counterexamples.R301F2Tests.test_auditor_driver_that_echoes_only_at_the_replayed_rows)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-workspaces-openvef-impl/26057d35-d19f-4534-aba1-119195f99368/scratchpad/old8/tests/test_reaudit8_counterexamples.py", line 100, in test_auditor_driver_that_echoes_only_at_the_replayed_rows
+    self.assertEqual(self.f2(SELECTIVE)["status"], "FAIL")
+AssertionError: 'PASS' != 'FAIL'
+- PASS
++ FAIL
+
+
+======================================================================
+FAIL: test_recommended_replay_changes_another_earlier_input_field (test_reaudit8_counterexamples.R301F2Tests.test_recommended_replay_changes_another_earlier_input_field)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-workspaces-openvef-impl/26057d35-d19f-4534-aba1-119195f99368/scratchpad/old8/tests/test_reaudit8_counterexamples.py", line 103, in test_recommended_replay_changes_another_earlier_input_field
+    self.assertNotEqual(self.f2(OTHER_FIELD, f2_trace(extra={"rd_en": "0"}))["status"], "PASS")
+AssertionError: 'PASS' == 'PASS'
+
+======================================================================
+FAIL: test_auditor_whole_f17_with_a_crashing_always_pass_in_the_zero_exposure_stream (test_reaudit8_counterexamples.R302F17Tests.test_auditor_whole_f17_with_a_crashing_always_pass_in_the_zero_exposure_stream)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-workspaces-openvef-impl/26057d35-d19f-4534-aba1-119195f99368/scratchpad/old8/tests/test_reaudit8_counterexamples.py", line 225, in test_auditor_whole_f17_with_a_crashing_always_pass_in_the_zero_exposure_stream
+    self.assertEqual(out["status"], "FAIL")
+AssertionError: 'PASS' != 'FAIL'
+- PASS
++ FAIL
+
+
+======================================================================
+FAIL: test_recommended_always_pass_crashes_in_a_zero_exposure_stream (test_reaudit8_counterexamples.R302F17Tests.test_recommended_always_pass_crashes_in_a_zero_exposure_stream)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-workspaces-openvef-impl/26057d35-d19f-4534-aba1-119195f99368/scratchpad/old8/tests/test_reaudit8_counterexamples.py", line 180, in test_recommended_always_pass_crashes_in_a_zero_exposure_stream
+    self.assertEqual(RC._stream_expectation("always_pass", ev)[0], "FAIL")
+AssertionError: 'NOT_EXERCISED' != 'FAIL'
+- NOT_EXERCISED
++ FAIL
+
+
+======================================================================
+FAIL: test_recommended_reference_false_alarms_in_a_zero_exposure_stream (test_reaudit8_counterexamples.R302F17Tests.test_recommended_reference_false_alarms_in_a_zero_exposure_stream)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-workspaces-openvef-impl/26057d35-d19f-4534-aba1-119195f99368/scratchpad/old8/tests/test_reaudit8_counterexamples.py", line 184, in test_recommended_reference_false_alarms_in_a_zero_exposure_stream
+    self.assertEqual(RC._stream_expectation("reference", ev)[0], "FAIL")
+AssertionError: 'NOT_EXERCISED' != 'FAIL'
+- NOT_EXERCISED
++ FAIL
+
+
+======================================================================
+FAIL: test_recommended_stricter_than_mask_crashes_in_a_stream_without_raw_only_cases (test_reaudit8_counterexamples.R302F17Tests.test_recommended_stricter_than_mask_crashes_in_a_stream_without_raw_only_cases)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-workspaces-openvef-impl/26057d35-d19f-4534-aba1-119195f99368/scratchpad/old8/tests/test_reaudit8_counterexamples.py", line 188, in test_recommended_stricter_than_mask_crashes_in_a_stream_without_raw_only_cases
+    self.assertEqual(RC._stream_expectation("stricter_than_mask", ev)[0], "FAIL")
+AssertionError: 'NOT_EXERCISED' != 'FAIL'
+- NOT_EXERCISED
++ FAIL
+
+
+----------------------------------------------------------------------
+Ran 15 tests in 0.024s
+
+FAILED (failures=9, skipped=1)

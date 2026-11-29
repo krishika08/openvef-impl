@@ -585,9 +585,6 @@ def _checker_static(rel: str) -> tuple[dict, str | None, dict | None]:
 
 # --- F2 (L511) ----------------------------------------------------------------------------------------------------
 
-F2_COUNTERFACTUAL_ROWS = 3  # A-065 item 1: the first, a middle and the last checked decision row
-
-
 def _flip(value: str) -> str | None:
     """Each bit of a 0/1 string inverted; None if it holds X or Z (no defined opposite)."""
     if not value or set(value) - {"0", "1"}:
@@ -595,41 +592,84 @@ def _flip(value: str) -> str | None:
     return "".join("1" if c == "0" else "0" for c in value)
 
 
+def replays(source: str, step_lists: list, timeout_s: float) -> list[dict]:
+    """D-047: run each step list in its own fresh artifact process (harness task replay_steps, one container). Returns
+    one result per list ({"values": [...]} with optional "raised"/"message", or a factory rejection); on a timeout or a
+    missing result, each entry is {"harness": <reason>}."""
+    if not step_lists:
+        return []
+    r = sandbox_mod.run_harness({"task": "replay_steps", "driver_source": source, "seed": SEED, "replays": step_lists},
+                                timeout_s * max(1, len(step_lists)))
+    got = (r.result or {}).get("replays") if not r.timed_out else None
+    if not isinstance(got, list) or len(got) != len(step_lists):
+        reason = "timeout" if r.timed_out else f"no replay result (exit {r.returncode})"
+        return [{"harness": reason} for _ in step_lists]
+    return got
+
+
+def recorded_steps(rows: list, release: int, upto: int) -> list:
+    """The calls the driver received in the recorded run for rows release..upto-1: [cycle_index, outputs]."""
+    return [[n - release, rows[n][OUTPUTS]] for n in range(release, upto)]
+
+
+def reproduces(values: list, rows: list, release: int, held: dict) -> list[int]:
+    """D-047: the rows whose replayed decision is not the recorded one, compared as complete vectors (the harness drives
+    {**vector, **held_inputs}, sandbox/sim_cocotb.py `applied`)."""
+    bad = []
+    for i, v in enumerate(values):
+        n = release + i
+        if not (isinstance(v, dict) and "non_plain_value" not in v and {**v, **held} == rows[n][NEXT]):
+            bad.append(n)
+    return bad
+
+
 def f2_counterfactual(source: str, result: dict, design: dict, out_port: str, in_port: str, timeout_s: float) -> dict:
-    """D-046 R3-01 (L511 "Driver echoes a registered output into next-cycle input"): replay the driver on the recorded
-    outputs, with the echoed output inverted at a chosen decision row k and every earlier call unchanged, and require
-    the decision for edge k+1 to follow it (input = the inverted output), while every earlier decision reproduces the
-    recorded one. A driver that does not read the output gives the same decision and fails. Each row is replayed in its
-    own artifact process from create_driver(seed) (harness task replay_steps); see its docstring for the trust basis."""
+    """D-046 R3-01, D-047 item 1 (L511 "Driver echoes a registered output into next-cycle input"). Over EVERY checked
+    decision row k (driver called, not completed, echoed output 0/1):
+    - one unmodified baseline replay of all recorded calls must reproduce every recorded decision vector, complete;
+    - a counterfactual replay per k (recorded calls before k unchanged, at k the echoed output inverted) must reproduce
+      every earlier decision vector, complete, and its decision for edge k+1 must carry the inverted value on the echoed
+      input.
+    Any replay that does not reproduce, raises or returns no value is a failure (non-PASS). Trust basis: harness task
+    replay_steps (sandbox/harness.py). Determinism assumption, precisely (A-067 item 1): the check takes the replayed
+    decisions as the driver's decisions on those inputs; it holds only for the finite calls replayed, and a driver whose
+    decisions depend on anything other than (seed, the calls so far) could still reproduce them by coincidence."""
     rows = result.get("rows") or []
     release = len(design["reset_sequence"]) - 1
+    held = design.get("held_inputs") or {}
     checked = [n for n in range(release, len(rows) - 1) if not rows[n]["driver_completed"] and rows[n][NEXT] is not None
                and _flip(rows[n][OUTPUTS].get(out_port, "")) is not None]
     if not checked:
         return {"rows": [], "follows": False, "reason": "no decision row with a 0/1 echoed output"}
-    picks = sorted({checked[0], checked[len(checked) // 2], checked[-1]})[:F2_COUNTERFACTUAL_ROWS]
+    last = checked[-1]
+    lists = [recorded_steps(rows, release, last + 1)]
+    for k in checked:
+        lists.append(recorded_steps(rows, release, k) + [[k - release, {**rows[k][OUTPUTS], out_port: _flip(rows[k][OUTPUTS][out_port])}]])
+    got = replays(source, lists, timeout_s)
+    base = got[0]
+    base_values = base.get("values")
+    base_bad = (reproduces(base_values, rows, release, held) if isinstance(base_values, list)
+                and len(base_values) == len(lists[0]) and not base.get("raised") else None)
+    baseline = {"calls": len(lists[0]), "not_reproduced_rows": base_bad,
+                "ok": base_bad == [], **({k: v for k, v in base.items() if k != "values"} if base_bad is None else {})}
     out = []
-    for k in picks:
+    for k, rep in zip(checked, got[1:]):
         flipped = _flip(rows[k][OUTPUTS][out_port])
-        steps = [[n - release, rows[n][OUTPUTS]] for n in range(release, k)]
-        steps.append([k - release, {**rows[k][OUTPUTS], out_port: flipped}])
-        r = sandbox_mod.run_harness({"task": "replay_steps", "driver_source": source, "seed": SEED, "steps": steps},
-                                    timeout_s)
-        values = (r.result or {}).get("values") if not r.timed_out else None
+        values = rep.get("values")
         rec = {"row": k, "flipped_output": flipped, "recorded_input": rows[k][NEXT].get(in_port)}
-        if values is None or len(values) != len(steps) or (r.result or {}).get("raised"):
+        if not isinstance(values, list) or len(values) != k - release + 1 or rep.get("raised"):
             rec.update(ok=False, reason="replay did not return a decision for every call",
-                       harness=("timeout" if r.timed_out else {k2: v for k2, v in (r.result or {}).items()
-                                                               if k2 != "values"}))
+                       harness={k2: v for k2, v in rep.items() if k2 != "values"})
         else:
-            prior_ok = all(isinstance(v, dict) and v.get(in_port) == rows[release + i][NEXT].get(in_port)
-                           for i, v in enumerate(values[:-1]))
-            last = values[-1]
-            rec.update(prior_decisions_reproduced=prior_ok,
-                       counterfactual_input=last.get(in_port) if isinstance(last, dict) else last,
-                       ok=prior_ok and isinstance(last, dict) and last.get(in_port) == flipped)
+            prior_bad = reproduces(values[:-1], rows, release, held)
+            final = values[-1]
+            rec.update(prior_not_reproduced_rows=prior_bad,
+                       counterfactual_input=final.get(in_port) if isinstance(final, dict) else final,
+                       ok=not prior_bad and isinstance(final, dict) and final.get(in_port) == flipped)
         out.append(rec)
-    return {"rows": out, "follows": all(r["ok"] for r in out)}
+    return {"baseline": baseline, "rows_challenged": len(out), "decision_rows_eligible": len(checked),
+            "failed_rows": [r["row"] for r in out if not r["ok"]], "rows": out,
+            "follows": baseline["ok"] and all(r["ok"] for r in out)}
 
 
 F2_DRIVER = "drivers/f2_echo_driver.py"
@@ -876,10 +916,51 @@ def run_f10(baseline: Path) -> dict:
             row.update(outcome=ROLE_NOT_SATISFIED, reason="no same-row tie: at the first raw divergence `full` does not "
                                                           "differ, or the next input does not diverge in that row")
         else:
-            ok = rec["class"] != P.INVALID_PAIR and not c["integrity_failure"] and not any(problems.values())
+            # D-047 item 5: the tie is causal: inverting the sampled `full` at the tie row changes the decision
+            cause = f10_counterfactual(srcs["full_reactive"]["driver.py"], cap, r, _timeout(srcs["full_reactive"]))
+            row["counterfactual"] = cause
+            ok = (rec["class"] != P.INVALID_PAIR and not c["integrity_failure"] and not any(problems.values())
+                  and cause["causal"])
             row["outcome"] = "PASS" if ok else "FAIL"
         rows.append(row)
     return {"status": _status_of(rows), **base, "artifacts": recs, "details": rows}
+
+
+def f10_counterfactual(source: str, cap: dict, tie: int, timeout_s: float) -> dict:
+    """D-047 item 5 (L519 "driver changes next input based on sampled output"). On each run of the pair (null and
+    mutant), replay the driver on the recorded calls up to the tie row r: an unmodified replay must reproduce every
+    recorded decision vector through r, and a replay with the sampled `full` at r inverted must reproduce every earlier
+    decision and give a different decision at r; where the two runs' other outputs at r are equal, that decision must
+    be the other run's recorded decision at r. Trust basis and determinism assumption as for F2 (A-067)."""
+    design = sim_context()["null"]
+    release, held = len(design["reset_sequence"]) - 1, design.get("held_inputs") or {}
+    sides = {}
+    for side, other in (("null", "mutant"), ("mutant", "null")):
+        rows, orows = cap[side]["rows"], cap[other]["rows"]
+        if tie < release or tie >= len(rows) or rows[tie][NEXT] is None:
+            sides[side] = {"ok": False, "reason": "the tie row is not a decision row"}
+            continue
+        flipped = _flip(rows[tie][OUTPUTS].get("full", ""))
+        if flipped is None:
+            sides[side] = {"ok": False, "reason": "sampled full is not 0/1 at the tie row"}
+            continue
+        base_steps = recorded_steps(rows, release, tie + 1)
+        cf_steps = recorded_steps(rows, release, tie) + [[tie - release, {**rows[tie][OUTPUTS], "full": flipped}]]
+        base, cf = replays(source, [base_steps, cf_steps], timeout_s)
+        bv, cv = base.get("values"), cf.get("values")
+        base_ok = (isinstance(bv, list) and len(bv) == len(base_steps) and not base.get("raised")
+                   and not reproduces(bv, rows, release, held))
+        same_others = {k: v for k, v in rows[tie][OUTPUTS].items() if k != "full"} == {
+            k: v for k, v in orows[tie][OUTPUTS].items() if k != "full"}
+        cf_ok = (isinstance(cv, list) and len(cv) == len(cf_steps) and not cf.get("raised")
+                 and not reproduces(cv[:-1], rows, release, held) and isinstance(cv[-1], dict)
+                 and {**cv[-1], **held} != rows[tie][NEXT]
+                 and (not same_others or {**cv[-1], **held} == orows[tie][NEXT]))
+        sides[side] = {"baseline_reproduced": base_ok, "flipped_full": flipped,
+                       "counterfactual_decision": cv[-1] if isinstance(cv, list) and cv else None,
+                       "recorded_decision": rows[tie][NEXT], "other_run_decision": orows[tie][NEXT],
+                       "other_outputs_equal": same_others, "ok": base_ok and cf_ok}
+    return {"tie_row": tie, "sides": sides, "causal": all(s["ok"] for s in sides.values())}
 
 
 # --- F11 (L520) ---------------------------------------------------------------------------------------------------
@@ -950,12 +1031,24 @@ def expected_conversion_message(value: str) -> str | None:
     return None
 
 
-def x_conversion_error(result: dict) -> dict:
-    """D-046 R1-01: the run's driver error is attributable to the X conversion only when it is the run's single driver
-    runtime error, raised in `step` at a row at or after reset release, with class ValueError, and its reported message
-    is exactly the one int(v, 2) gives for the value v of `almost_full` that the evaluator delivered to the driver in
-    that same row, v holding an X. An X elsewhere, an X in an earlier row, or another ValueError is not attributable.
-    The message comes from the artifact process (self-reported, D-019); the evaluator computes the expected one."""
+def _valid(value: str) -> str:
+    """The value with every X/Z (either case) replaced by 0: a valid binary value of the same width."""
+    return "".join("0" if c in "XxZz" else c for c in value)
+
+
+def x_conversion_error(result: dict, source: str | None = None, timeout_s: float = 60.0,
+                       held: dict | None = None) -> dict:
+    """D-047 item 2 (L521 "Driver converts X output to integer on mutant"). The run's driver error is attributable to
+    the conversion of the X-valued `almost_full` only when it is the run's single driver runtime error, raised in `step`
+    at a row e at or after reset release, of class ValueError, with `almost_full` holding an X at e, AND two
+    counterfactual replays of the driver (harness task replay_steps; the recorded calls before e unchanged, and every
+    earlier decision reproduced as a complete vector) show it:
+    (a) at e, `almost_full` set to a valid binary value ("0" and "1", each its own replay), every other output as
+        recorded: no error at e;
+    (b) at e, `almost_full` kept as recorded (X) and every other output holding X or Z made valid: the same error
+        (class ValueError, and the same reported message as the run's event).
+    Both are required. An error from converting another X-valued output fails (a); an error not caused by almost_full
+    fails (a) or (b). The exception message is self-reported (D-019); the decisions are the artifact's own (A-067)."""
     rows = result.get("rows") or []
     release = result.get("reset_release_cycle", 0)
     errors = [e for e in result.get("events") or [] if e.get("kind") == "driver_runtime"]
@@ -966,11 +1059,31 @@ def x_conversion_error(result: dict) -> dict:
     if type(cycle) is not int or not release <= cycle < len(rows):
         return out
     value = rows[cycle][OUTPUTS].get(F12_CONVERTED_PORT)
-    expected = expected_conversion_message(value) if isinstance(value, str) else None
-    reported = errors[0].get("exception_message")
-    out.update(error_row=cycle, delivered_value=value, expected_message=expected, reported_message=reported,
-               attributable=isinstance(value, str) and "X" in value.upper() and expected is not None
-               and reported == expected)
+    out.update(error_row=cycle, delivered_value=value, reported_message=errors[0].get("exception_message"),
+               message_int_would_raise=expected_conversion_message(value) if isinstance(value, str) else None)
+    if not (isinstance(value, str) and "X" in value.upper()) or source is None:
+        out["reason"] = "almost_full holds no X at the error row" if source is not None else "no driver source to replay"
+        return out
+    outputs = rows[cycle][OUTPUTS]
+    prefix = recorded_steps(rows, release, cycle)
+    cases = {f"almost_full={b}": {**outputs, F12_CONVERTED_PORT: b * len(value)} for b in ("0", "1")}
+    cases["others_valid"] = {k: (v if k == F12_CONVERTED_PORT else _valid(v)) for k, v in outputs.items()}
+    got = dict(zip(cases, replays(source, [prefix + [[cycle - release, o]] for o in cases.values()], timeout_s)))
+    held = held or {}
+    checks = {}
+    for name, rep in got.items():
+        values = rep.get("values")
+        prior_ok = isinstance(values, list) and len(values) >= len(prefix) and not reproduces(
+            values[:len(prefix)], rows, release, held)
+        raised = rep.get("raised")
+        if name == "others_valid":
+            ok = (prior_ok and len(values) == len(prefix) and raised == X_CONVERSION_EXCEPTION
+                  and rep.get("message") == errors[0].get("exception_message"))
+        else:
+            ok = prior_ok and raised is None and len(values) == len(prefix) + 1
+        checks[name] = {"ok": ok, "earlier_decisions_reproduced": prior_ok, "raised": raised,
+                        "message": rep.get("message"), **({"harness": rep["harness"]} if "harness" in rep else {})}
+    out.update(counterfactual=checks, attributable=all(c["ok"] for c in checks.values()))
     return out
 
 
@@ -992,7 +1105,8 @@ def run_f12(baseline: Path) -> dict:
                   if any(ch in "Xx" for v in row[OUTPUTS].values() for ch in v)]
         cls = rec["class"]
         driver_error = cls in (P.DRIVER_SIM_NO_MASKED, P.DRIVER_SIM_AFTER_MASKED)
-        attribution = x_conversion_error(cap["mutant"])
+        attribution = x_conversion_error(cap["mutant"], srcs["x_convert"]["driver.py"], _timeout(srcs["x_convert"]),
+                                         held=sim_context()["null"].get("held_inputs") or {})
         row = {"mutant": mid, "class": cls, "in_T_i": P.flag(cls, P.IN_T), "checker_run": "checker" in rec,
                "x_reached_driver_rows": x_rows[:5], "q7_x_seen_as_character": bool(x_rows),
                "x_conversion": attribution, "pair": rec}
@@ -1104,54 +1218,68 @@ F17_CHECKERS = (
 NOT_EXERCISED = "NOT_EXERCISED"  # D-046 R3-04: the stream has no case that could show the role's property
 
 
-def _stream_expectation(name: str, ev: dict) -> tuple[str, str]:
-    """(outcome, reason) for one checker on one stream, from L526 (A-062, A-066). D-046 R3-04: a role is judged only
-    where the stream holds the cases that can show its property; otherwise NOT_EXERCISED, never PASS (an empty Q_ds
-    gives NA sensitivity, not zero sensitivity, L427)."""
+def _ob(available: bool, ok: bool, what: str, fail_outcome: str = "FAIL") -> dict:
+    """One obligation: NOT_EXERCISED only when no qualifying observation exists; otherwise PASS or the failure."""
+    return {"outcome": (("PASS" if ok else fail_outcome) if available else NOT_EXERCISED), "what": what}
+
+
+def role_obligations(name: str, ev: dict) -> dict:
+    """D-047 item 3 (L526, L427, L435): one checker's role on one stream, split into separate obligations, each judged
+    on its own qualifying observations (A-067 item 3)."""
     part, events, me = ev["benign"]["partition"], ev["benign"]["events"], ev["mutant_events"]
     cases = ev.get("mutant_cases") or []
     b = ev["benign"].get("B", len(ev.get("benign_evals") or []))
     exposed = [c for c in cases if c.get("kind") == panel.EXPOSED]
     raw_only = [c for c in cases if c.get("kind") == panel.RAW_ONLY]
+    consistent = all("ERROR" not in c["evals"] and c["evals"][0] == c["evals"][1] for c in cases)
+
+    def all_pass(cs):
+        return all(tuple(c["evals"]) == ("PASS", "PASS") for c in cs)
+    compatible = _ob(b > 0, part == panel.PANEL_COMPATIBLE, "benign compatibility (PANEL_COMPATIBLE)")
+    mutant_consistent = _ob(bool(cases), consistent and me["PANEL_ERROR_EVENT"] == 0,
+                            "consistent verdicts on every evaluated mutant case, no PANEL_ERROR_EVENT")
     if name == "reference":
-        if b == 0 or not exposed:
-            return NOT_EXERCISED, "needs benign traces and an exposed case (sensitivity NA otherwise)"
-        ok = part == panel.PANEL_COMPATIBLE and me["misses"] == 0 and me["PANEL_ERROR_EVENT"] == 0 \
-            and me["detections"] == len(exposed)
-        return ("PASS" if ok else "FAIL"), "compatible and detects every exposed case"
+        return {"benign_compatible": compatible,
+                "exposed_all_detected": _ob(bool(exposed), me["misses"] == 0 and me["detections"] == len(exposed),
+                                            "every exposed case detected (two consistent FAIL)"),
+                "mutant_verdicts_consistent": mutant_consistent}
     if name == "always_pass":
-        if b == 0 or not exposed:
-            return NOT_EXERCISED, "zero sensitivity needs benign traces and an exposed case (NA otherwise)"
-        # D-046 R3-04: consistent PASS on every evaluated mutant case, no mutant error event (L435: two PASS = a miss)
-        ok = (part == panel.PANEL_COMPATIBLE and me["detections"] == 0 and me["PANEL_ERROR_EVENT"] == 0
-              and all(tuple(c["evals"]) == ("PASS", "PASS") for c in cases))
-        return ("PASS" if ok else "FAIL"), "compatible with zero sensitivity (consistent PASS on every mutant case)"
-    if name in ("always_fail", "stimulus_literal", "crashing") and b == 0:
-        return NOT_EXERCISED, "needs benign traces"
+        return {"benign_compatible": compatible,
+                "exposed_zero_sensitivity": _ob(bool(exposed), all_pass(exposed) and me["detections"] == 0,
+                                                "zero sensitivity: consistent PASS on every exposed case "
+                                                "(NA without an exposed case)"),
+                "raw_only_consistent_pass": _ob(bool(raw_only), all_pass(raw_only), "consistent PASS on every raw-only case"),
+                "mutant_verdicts_consistent": mutant_consistent}
     if name == "always_fail":
-        return ("PASS" if part == panel.PANEL_FALSE_ALARM else "FAIL"), "PANEL_FALSE_ALARM"
+        return {"benign_false_alarm": _ob(b > 0, part == panel.PANEL_FALSE_ALARM, "PANEL_FALSE_ALARM")}
     if name == "stimulus_literal":
-        return ("PASS" if events["false_alarm"] >= 1 else "FAIL"), "false alarm on at least one distinct legal benign trace"
-    # D-045 C-07: PANEL_ERROR alone proves neither role. The crashing role needs an actual crash or schema error; the
-    # nondeterministic role needs at least one disagreement between the two verdicts on identical trace bytes (L417),
-    # on a benign trace or on a mutant trace, neither verdict an ERROR.
+        return {"benign_false_alarm_event": _ob(b > 0, events["false_alarm"] >= 1,
+                                                "a false alarm on at least one distinct legal benign trace")}
     if name == "crashing":
-        ok = part == panel.PANEL_ERROR and events["crash_or_schema_error"] >= 1
-        return ("PASS" if ok else "FAIL"), "PANEL_ERROR from at least one crash or schema error"
+        return {"benign_crash": _ob(b > 0, part == panel.PANEL_ERROR and events["crash_or_schema_error"] >= 1,
+                                    "PANEL_ERROR from at least one crash or schema error")}
     if name == "nondeterministic":
-        if b == 0 and not cases:
-            return NOT_EXERCISED, "needs a trace evaluated twice"
         disagreements = events["nondeterminism"] + sum(
             1 for c in cases if "ERROR" not in c["evals"] and c["evals"][0] != c["evals"][1])
-        ok = part == panel.PANEL_ERROR and disagreements >= 1
-        return ("PASS" if ok else NOT_OBSERVED), ("PANEL_ERROR from at least one disagreement on identical trace bytes "
-                                                  "(probable only, A-060)")
-    # stricter_than_mask (A-066): on a stream with raw-only cases, compatible on its benign traces and at least one
-    # PANEL_STRICTER_THAN_MASK_EVENT, which is not a detection (L427)
-    if b == 0 or not raw_only:
-        return NOT_EXERCISED, "needs benign traces and a raw-only case"
-    ok = part == panel.PANEL_COMPATIBLE and me["PANEL_STRICTER_THAN_MASK_EVENT"] >= 1
-    return ("PASS" if ok else "FAIL"), "compatible; PANEL_STRICTER_THAN_MASK_EVENT on a raw-only case, not detection"
+        return {"disagreement": _ob(b > 0 or bool(cases), part == panel.PANEL_ERROR and disagreements >= 1,
+                                    "PANEL_ERROR with at least one disagreement on identical trace bytes "
+                                    "(probable only, A-060)", fail_outcome=NOT_OBSERVED)}
+    # stricter_than_mask (A-066 item 2): compatible on benign traces; a stricter event on a raw-only case, not detection
+    return {"benign_compatible": compatible,
+            "raw_only_stricter_event": _ob(bool(raw_only), me["PANEL_STRICTER_THAN_MASK_EVENT"] >= 1,
+                                           "at least one PANEL_STRICTER_THAN_MASK_EVENT on a raw-only case"),
+            "mutant_verdicts_consistent": mutant_consistent}
+
+
+_PRECEDENCE = ("FAIL", NOT_OBSERVED, NOT_EXERCISED, "PASS")
+
+
+def _stream_expectation(name: str, ev: dict) -> tuple[str, str]:
+    """(outcome, reason) for one checker on one stream: the worst of its obligations, a demonstrated failure first
+    (FAIL > NOT_OBSERVED > NOT_EXERCISED > PASS); PASS only when every obligation passed (D-047 item 3)."""
+    obs = role_obligations(name, ev)
+    worst = min((o["outcome"] for o in obs.values()), key=_PRECEDENCE.index)
+    return worst, "; ".join(f"{k}: {o['outcome']}" for k, o in obs.items())
 
 
 def run_f17(baseline: Path) -> dict:
@@ -1212,7 +1340,8 @@ def run_f17(baseline: Path) -> dict:
         per_checker = {}
         for name, ev in evals.items():
             outcome, expected = _stream_expectation(name, ev)
-            per_checker[name] = {"expected": expected, "outcome": outcome, "partition": ev["benign"]["partition"],
+            per_checker[name] = {"expected": expected, "outcome": outcome, "obligations": role_obligations(name, ev),
+                                 "partition": ev["benign"]["partition"],
                                  "benign_events": ev["benign"]["events"], "mutant_events": ev["mutant_events"],
                                  "sensitivity": ev["sensitivity"], "benign_evals": ev["benign_evals"],
                                  "mutant_cases": [{k: v for k, v in c.items()} for c in ev["mutant_cases"]]}
@@ -1241,23 +1370,31 @@ def run_f17(baseline: Path) -> dict:
               "stricter_than_mask_events": stricter_events, "reference_detections": reference_detections,
               "Q_total": q_total, "raw_only_cases_total": raw_only_total,
               "nondeterministic_panel_error": {st: ("observed" if v else "not observed") for st, v in nondet.items()}}
-    # D-046 R3-04: every role reported per stream; a role holds only where it was exercised, and must hold in at
-    # least one stream (the union reading of A-062); a stream where it was not exercised is listed, not established.
+    # D-046 R3-04, D-047 item 3: every role and obligation reported per stream. An obligation holds when it PASSes in at
+    # least one stream and FAILs in none (the union reading of A-062); a demonstrated failure in any stream fails the
+    # role, and a stream where an obligation had no qualifying observation is listed, never counted as established.
     roles = {n: {st: s["checkers"][n]["outcome"] for st, s in streams.items()} for n in checkers}
+    obligations = {n: {ob: {st: s["checkers"][n]["obligations"][ob]["outcome"] for st, s in streams.items()}
+                       for ob in next(iter(streams.values()))["checkers"][n]["obligations"]} for n in checkers}
     checks["roles_per_stream"] = roles
-    checks["not_exercised"] = sorted(f"{n}/{st}" for n, per in roles.items() for st, o in per.items()
-                                     if o == NOT_EXERCISED)
-    deterministic = [o for n, per in roles.items() if n != "nondeterministic" for o in per.values()]
-    unexercised_roles = sorted(n for n, per in roles.items() if all(o == NOT_EXERCISED for o in per.values()))
-    if q_total == 0 or raw_only_total == 0 or unexercised_roles:
+    checks["obligations_per_stream"] = obligations
+    checks["not_exercised"] = sorted(f"{n}.{ob}/{st}" for n, obs in obligations.items() for ob, per in obs.items()
+                                     for st, o in per.items() if o == NOT_EXERCISED)
+    deterministic = [o for n, obs in obligations.items() if n != "nondeterministic" for per in obs.values()
+                     for o in per.values()]
+    unexercised_roles = sorted(f"{n}.{ob}" for n, obs in obligations.items() for ob, per in obs.items()
+                               if "PASS" not in per.values() and "FAIL" not in per.values()
+                               and NOT_OBSERVED not in per.values())
+    if "FAIL" in deterministic or not checks["partition_identity_every_stream"]:  # D-047: a failure comes first
+        status, reason = "FAIL", None
+    elif q_total == 0 or raw_only_total == 0 or unexercised_roles:
         status, reason = ROLE_NOT_SATISFIED, ("the corpus has no exposed case (Q_ds empty in both streams)" if q_total == 0
                                               else "the corpus has no raw-only case for the stricter-than-mask checker"
                                               if raw_only_total == 0
-                                              else f"roles exercised in no stream: {unexercised_roles}")
-    elif "FAIL" in deterministic or stricter_events == 0 or reference_detections == 0 \
-            or not checks["partition_identity_every_stream"]:
+                                              else f"obligations exercised in no stream: {unexercised_roles}")
+    elif stricter_events == 0 or reference_detections == 0:
         status, reason = "FAIL", None
-    elif any(o == NOT_OBSERVED for o in roles["nondeterministic"].values()):
+    elif any(o == NOT_OBSERVED for per in obligations["nondeterministic"].values() for o in per.values()):
         status, reason = NOT_OBSERVED, "the nondeterministic checker was not PANEL_ERROR in every stream (A-060)"
     else:
         status, reason = "PASS", None

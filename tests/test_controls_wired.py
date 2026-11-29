@@ -92,12 +92,16 @@ class PairControlTests(unittest.TestCase):
     def run_control(self, fn, recs, caps=None, problems=()):
         pairs = iter(zip(recs, caps or [{}] * len(recs)))
         with mock.patch.object(RC, "_gates", return_value=({}, {"x": {}, "unseeded": {}, "seeded": {},
-                                                                 "full_reactive": {}, "x_convert": {},
+                                                                 "full_reactive": {"driver.py": "d"}, "x_convert": {"driver.py": "d"},
                                                                  "stricter": {}}, None)), \
                 mock.patch.object(RC, "_with_mutants", return_value=({}, MS)), \
                 mock.patch.object(RC, "sim_context", return_value=CTX), \
                 mock.patch.object(RC, "check_alignment", return_value=list(problems)), \
-                mock.patch.object(RC, "_pair", side_effect=lambda *a, **k: next(pairs)):
+                mock.patch.object(RC, "_pair", side_effect=lambda *a, **k: next(pairs)), \
+                mock.patch.object(RC, "_timeout", return_value=2.0), \
+                mock.patch.object(RC, "f10_counterfactual", return_value={"causal": True}), \
+                mock.patch.object(RC, "x_conversion_error", return_value={"attributable": True}):
+            # D-047: the F10 and F12 counterfactuals are tested in test_reaudit8_counterexamples; held satisfied here
             return fn(REPO)
 
     def test_f10_needs_the_same_row_tie(self):
@@ -144,7 +148,8 @@ class F17ExpectationTests(unittest.TestCase):
         # D-046 R3-04: a stream with two benign traces and as many exposed cases as detections + misses (PASS/PASS for
         # a miss, FAIL/FAIL for a detection), so that the roles are exercised
         cases = ([{"kind": panel.EXPOSED, "evals": ("FAIL", "FAIL")}] * detections
-                 + [{"kind": panel.EXPOSED, "evals": ("PASS", "PASS")}] * misses)
+                 + [{"kind": panel.EXPOSED, "evals": ("PASS", "PASS")}] * misses
+                 + [{"kind": panel.RAW_ONLY, "evals": ("PASS", "PASS")}])  # D-047: a raw-only case for every role
         return {"mutant_cases": cases,
                 "benign": {"partition": partition, "B": 2,
                            "events": {"false_alarm": false_alarm, "crash_or_schema_error": crash,

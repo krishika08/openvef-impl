@@ -125,18 +125,14 @@ def task_checker(request: dict) -> dict:
     return classify_return(value)
 
 
-def task_replay_steps(request: dict) -> dict:
-    """D-046 R3-01 (F2): construct the driver with `seed` in a fresh artifact process and call `step` once per entry
-    of `steps` ([cycle_index, outputs] in order), returning each value as plain data. No simulator runs; the outputs are
-    the evaluator's (recorded, or recorded with one value changed), so the driver's state at each call is what the same
-    sequence of calls gives it. The decisions are the artifact's own return values, read through the worker protocol by
-    this harness process, in which no artifact code runs; the evaluator compares them. Stops at the first raise."""
+def _replay(driver_source: str, seed: int, steps: list) -> dict:
+    """One replay in a fresh artifact process: create_driver(seed), then `step` per [cycle_index, outputs]."""
     values: list = []
     with ArtifactProcess() as artifact:
-        rejected = construct(artifact, request["driver_source"], request["seed"])
+        rejected = construct(artifact, driver_source, seed)
         if rejected is not None:
             return rejected
-        for cycle_index, outputs in request["steps"]:
+        for cycle_index, outputs in steps:
             try:
                 value = artifact.step(cycle_index, dict(outputs))
             except ArtifactFailed as exc:
@@ -145,6 +141,19 @@ def task_replay_steps(request: dict) -> dict:
                      isinstance(value, dict) and all(isinstance(k, str) and isinstance(v, str) for k, v in value.items()))
             values.append(value if plain else {"non_plain_value": True})
     return {"values": values}
+
+
+def task_replay_steps(request: dict) -> dict:
+    """D-046 R3-01, D-047 (F2, F10, F12 counterfactuals): construct the driver with `seed` in a fresh artifact process
+    and call `step` once per entry of `steps` ([cycle_index, outputs] in order), returning each value as plain data;
+    with `replays` (a list of such step lists), each replay runs in its own fresh artifact process and the result is
+    {"replays": [...]}. No simulator runs; the outputs are the evaluator's (recorded, or recorded with values changed),
+    so the driver's state at each call is what the same sequence of calls gives it. The decisions are the artifact's own
+    return values, read through the worker protocol by this harness process, in which no artifact code runs; the
+    evaluator compares them. A replay stops at the first raise and reports its class and message (self-reported)."""
+    if "replays" in request:
+        return {"replays": [_replay(request["driver_source"], request["seed"], s) for s in request["replays"]]}
+    return _replay(request["driver_source"], request["seed"], request["steps"])
 
 
 def task_simulate(request: dict) -> dict:

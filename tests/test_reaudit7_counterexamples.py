@@ -97,9 +97,16 @@ def f12_run(outputs_by_row, error_row=1, exc="ValueError", message=None):
 X_MSG = "invalid literal for int() with base 2: 'X'"
 
 
-def pair_controls(fn, recs, caps):
+# A test-local F12-style driver (not a control artifact): converts the sampled almost_full with int(s, 2).
+F12_SRC = ("class Driver:\n    def step(self, cycle_index, outputs_after_edge):\n"
+           "        int(outputs_after_edge['almost_full'], 2)\n        return {'wr_en': '0'}\n")
+
+
+def pair_controls(fn, recs, caps, source=None):
     pairs = iter(zip(recs, caps))
-    with mock.patch.object(RC, "_gates", return_value=({}, {"x_convert": {}}, None)), \
+    with mock.patch.object(RC, "_gates", return_value=({}, {"x_convert": {"driver.py": source or F12_SRC}}, None)), \
+            mock.patch.object(RC, "_timeout", return_value=2.0), \
+            mock.patch.object(RC.sandbox_mod, "run_harness", new=FakeHarness()), \
             mock.patch.object(RC, "_with_mutants", return_value=({}, MS)), \
             mock.patch.object(RC, "sim_context", return_value=CTX), \
             mock.patch.object(RC, "_pair", side_effect=lambda *a, **k: next(pairs)):
@@ -133,7 +140,8 @@ class R101F12Tests(unittest.TestCase):
 
     def test_positive_conversion_of_the_x_valued_almost_full(self):
         run = f12_run([{"almost_full": "0"}, {"almost_full": "X"}], message=X_MSG)
-        self.assertTrue(RC.x_conversion_error(run)["attributable"])
+        with mock.patch.object(RC.sandbox_mod, "run_harness", new=FakeHarness()):  # D-047: attribution by replay
+            self.assertTrue(RC.x_conversion_error(run, F12_SRC)["attributable"])
         self.assertEqual(self.f12(run)["status"], "PASS")
 
 
@@ -249,19 +257,33 @@ def f2_trace(n=8):
 
 
 class FakeHarness:
-    """Stands in for the replay_steps harness task, running the given (test-local, non-artifact) driver source."""
+    """Stands in for the replay_steps harness task, running the given (test-local, non-artifact) driver source: one
+    `steps` list, or several `replays`, each from a fresh Driver; a raise stops a replay and reports class and message."""
 
     def __init__(self):
         self.calls = 0
 
+    @staticmethod
+    def _one(source, steps):
+        ns: dict = {}
+        exec(source, ns)
+        driver, values = ns["Driver"](), []
+        for ci, o in steps:
+            try:
+                values.append(driver.step(ci, dict(o)))
+            except Exception as exc:
+                msg = exc.args[0] if len(exc.args) == 1 and type(exc.args[0]) is str else ""
+                return {"values": values, "raised": type(exc).__name__, "message": msg}
+        return {"values": values}
+
     def __call__(self, request, timeout_s=None, eda=False):
         from types import SimpleNamespace
         self.calls += 1
-        ns: dict = {}
-        exec(request["driver_source"], ns)
-        driver = ns["Driver"]()
-        values = [driver.step(ci, dict(o)) for ci, o in request["steps"]]
-        return SimpleNamespace(timed_out=False, result={"values": values})
+        if "replays" in request:
+            result = {"replays": [self._one(request["driver_source"], s) for s in request["replays"]]}
+        else:
+            result = self._one(request["driver_source"], request["steps"])
+        return SimpleNamespace(timed_out=False, result=result, returncode=0)
 
 
 class R301F2Tests(unittest.TestCase):
@@ -363,7 +385,7 @@ def _docker() -> bool:
 
 @unittest.skipUnless(_docker(), "Docker (artifact containers) not available")
 class HarnessSideTests(unittest.TestCase):
-    def test_exception_message_reaches_the_runtime_event_path(self):
+    def test_replay_steps_returns_the_driver_exception_message(self):  # D-047 R2-01: renamed (replay path only)
         from openvef import sandbox
         src = ("class Driver:\n    def step(self, cycle_index, outputs_after_edge):\n"
                "        return {'v': str(int(outputs_after_edge['almost_full'], 2))}\n\n\n"

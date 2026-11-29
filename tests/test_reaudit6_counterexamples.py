@@ -54,9 +54,48 @@ def comparison(termination=P.COMPLETE, integrity=False, nxt_before_raw=False, fi
             "next_input_before_raw": nxt_before_raw}
 
 
+# A test-local F12-style driver (not a control artifact): converts the sampled almost_full with int(s, 2).
+F12_SRC = ("class Driver:\n    def step(self, cycle_index, outputs_after_edge):\n"
+           "        int(outputs_after_edge['almost_full'], 2)\n        return {'wr_en': '0'}\n")
+
+
+class FakeHarness:
+    """Stands in for the replay_steps harness task, running the given (test-local, non-artifact) driver source: one
+    `steps` list, or several `replays`, each from a fresh Driver; a raise stops a replay and reports class and message."""
+
+    def __init__(self):
+        self.calls = 0
+
+    @staticmethod
+    def _one(source, steps):
+        ns: dict = {}
+        exec(source, ns)
+        driver, values = ns["Driver"](), []
+        for ci, o in steps:
+            try:
+                values.append(driver.step(ci, dict(o)))
+            except Exception as exc:
+                msg = exc.args[0] if len(exc.args) == 1 and type(exc.args[0]) is str else ""
+                return {"values": values, "raised": type(exc).__name__, "message": msg}
+        return {"values": values}
+
+    def __call__(self, request, timeout_s=None, eda=False):
+        from types import SimpleNamespace
+        self.calls += 1
+        if "replays" in request:
+            result = {"replays": [self._one(request["driver_source"], s) for s in request["replays"]]}
+        else:
+            result = self._one(request["driver_source"], request["steps"])
+        return SimpleNamespace(timed_out=False, result=result, returncode=0)
+
+
 def pair_controls(fn, recs, caps=None):
     pairs = iter(zip(recs, caps or [{}] * len(recs)))
-    with mock.patch.object(RC, "_gates", return_value=({}, {"unseeded": {}, "seeded": {}, "x_convert": {}}, None)), \
+    # D-047: F12 attribution replays the driver (a test-local F12-style driver through the fake harness)
+    with mock.patch.object(RC, "_gates", return_value=({}, {"unseeded": {}, "seeded": {},
+                                                            "x_convert": {"driver.py": F12_SRC}}, None)), \
+            mock.patch.object(RC, "_timeout", return_value=2.0), \
+            mock.patch.object(RC.sandbox_mod, "run_harness", new=FakeHarness()), \
             mock.patch.object(RC, "_with_mutants", return_value=({}, MS)), \
             mock.patch.object(RC, "sim_context", return_value=CTX), \
             mock.patch.object(RC, "_pair", side_effect=lambda *a, **k: next(pairs)):
