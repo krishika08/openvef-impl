@@ -2878,6 +2878,8 @@ pass; the 2 Docker-backed tests are skipped (their task and field do not exist t
 (3 assertion failures). Four existing tests were updated to the new rules (`test_controls_wired.py` F12 message, F17
 stream contents; `test_reaudit6_counterexamples.py` C01 counterfactual held satisfied, C05 message).
 
+**Re-audit #8 bundle (D-046, last item).** `docs/AUDIT-BRIEF-8.md` (D-044 stopping rule unchanged, section 0); bundle `dist/openvef-audit-bundle.zip` SHA-256 `da344d31ad555aeb93f9c343669b107c7f375e9d6598227b8ef0989184748e47`, 656 files, `build_commit` `4db7dd1`, clean tree, rebuilt byte-identically from a separate worktree; release `audit8-da344d31` (https://github.com/krishika08/openvef-impl/releases/tag/audit8-da344d31), asset digest equal. The audit itself has not been performed.
+
 ## A-066 — The details of the D-046 control predicates (DECIDED BY CLAUDE — owner review pending)
 
 Chosen by Claude under the standing delegation, from the pack text and the harness record, not to make a control pass.
