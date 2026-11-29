@@ -298,7 +298,7 @@ class SimulatorEventTests(unittest.TestCase):
         [event] = [e for e in mutant["events"] if e["kind"] == "driver_runtime"]
         row = mutant["rows"][event["cycle"]]
         self.assertIn("X", row[OUT]["almost_full"].upper())
-        self.assertEqual(event["exception_message"],
+        self.assertEqual(event.get("exception_message"),
                          f"invalid literal for int() with base 2: {row[OUT]['almost_full']!r}")
         self.assertIn(rec["class"], (P.DRIVER_SIM_NO_MASKED, P.DRIVER_SIM_AFTER_MASKED))
         self.assertFalse(P.flag(rec["class"], P.IN_T))
