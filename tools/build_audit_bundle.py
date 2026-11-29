@@ -1,4 +1,4 @@
-"""Build dist/openvef-audit-bundle.zip for the external AI audit (brief: BRIEF below; D-044: docs/AUDIT-BRIEF-6.md).
+"""Build dist/openvef-audit-bundle.zip for the external AI audit (brief: BRIEF below; D-045: docs/AUDIT-BRIEF-7.md).
 
 Only files tracked by git are bundled, and the bundled paths must have no uncommitted
 changes. The build fails if a file that an evidence run (each of RUNS, and CONTROLS) hashed
@@ -18,13 +18,13 @@ import zipfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-# D-044 item 3: the latest F18 runs on both packs (after the D-042 fix), then the earlier runs the D-042 diffs compare
-# against (evidence/D042-diffs), so tools/diff_runs.py can be rerun on the bundle.
-RUNS = ("evidence/run-20261128T210526Z", "evidence/run-v137-20261128T210331Z",
-        "evidence/run-20261127T134112Z", "evidence/run-v137-20261128T110824Z")
-CONTROLS = "evidence/controls-20261129T095042Z"
-EVIDENCE_EXTRA = ("evidence/D042-diffs",)
-BRIEF = "docs/AUDIT-BRIEF-6.md"
+# D-045: the F18 runs after the D-045 fixes on both packs, then the runs the D-045 diffs compare against
+# (evidence/D045-diffs), so tools/diff_runs.py can be rerun on the bundle.
+RUNS = ("evidence/run-20261129T130342Z", "evidence/run-v137-20261129T130149Z",
+        "evidence/run-20261128T210526Z", "evidence/run-v137-20261128T210331Z")
+CONTROLS = "evidence/controls-20261129T130559Z"
+EVIDENCE_EXTRA = ("evidence/D045-diffs", "evidence/D045-negative-tests")
+BRIEF = "docs/AUDIT-BRIEF-7.md"
 PACK = "baseline/OpenVEF_Planning_v1_3_6"
 PACK_V137 = "baseline-v1.3.7"  # the adopted pack (D-035) and its label file outside the pack directory
 PROPOSALS = "proposals/v1.3.7"  # the correction records; the candidate pack copy (pack/) is left out
