@@ -2722,3 +2722,87 @@ The rule does not change the severity scale. Under DEV-002 the audit is by an AI
 not done, L271 stays unmet (DEV-001), and F18 is not passed.
 
 **What was done.** Item 1: stopping rule recorded alone (`1507e1f`). Item 2: `docs/AUDIT-BRIEF-6.md` (`857afc7`), scope S1–S6, the control-breaking task and the DEV-005 labelling check; `tools/build_audit_bundle.py` extended to both packs' latest runs, the earlier runs the D-042 diffs compare, the D-042 diffs, the controls run and the v1.3.7 pack. Item 3: container tests `container-tests-20261129T113950Z` at `857afc7` (522 pass, 3 skipped, 0 refused); bundle `dist/openvef-audit-bundle.zip` SHA-256 `47389c92546cac85ef835642e7d9ef20a520cd87e51207b70132f71db5d710fd`, 642 files, `build_commit` `2496465`, clean tree, rebuilt byte-identically from a separate worktree; release `audit6-47389c92` (https://github.com/krishika08/openvef-impl/releases/tag/audit6-47389c92), asset digest equal. The audit itself has not been performed.
+
+## D-045 — Response to implementation re-audit #6 (DECIDED)
+
+**Owner decision by Krishika**, 29 Nov 2026, on a Claude (claude.ai) triage of implementation re-audit #6 (OpenAI
+GPT-6.2, operated by Krishika; bundle `47389c92…10fd`; **NOT CLEARED**, 7 BLOCKER / 1 MAJOR / 4 MINOR / 19 LIMITATION;
+`docs/reviews/implementation-reaudit6-gpt6-2026-11-29.md`, SHA-256 `20684a58…66f3`, committed alone with its note in
+`ae28183`). Takes effect under D-008; Ayush's ratification stays the single entry in AUDIT-READINESS.md. All findings
+accepted. Recorded by Claude Code at Krishika's instruction. Verbatim:
+
+> "Fix every finding exactly as the report's section 10 table requires, and add each auditor counterexample as a
+> negative regression test that fails on the old code and passes on the new:
+> - C-01 F2: require a non-degenerate echo (the echoed output takes both values during the run and the input follows
+>   it) and driver_call_ns ordering evidence for every decision; missing timestamps fail.
+> - C-02 F4: replay agreement also requires no integrity_failure, no next_input_before_raw and an acceptable
+>   termination.
+> - C-03 F9: the seeded pair must be an adjudicable, completed pair; any error class fails.
+> - C-04 F11: check the expected row count through reset release and the cap, contiguous cycle indices and normal cap
+>   termination explicitly.
+> - C-05 F12: require an X-valued output delivered to the driver at or before the error row, and the error
+>   attributable to that conversion.
+> - C-06 F15: build the expected slot × mutant (× arm × design) key set independently and require exact equality with
+>   the observed ledger keys.
+> - C-07 F17: nondeterministic role requires ≥1 disagreement on identical trace bytes; crashing role requires an
+>   actual crash/schema error; PANEL_ERROR alone proves neither.
+> - S1-01: separate binary driven inputs from four-state sampled outputs in adapters_v137; add X/Z synthetic and
+>   boundary cases.
+> - S1-02: write the D-034 DEV-004 label into every applicable v1.3.6 run record.
+> - S2-01: non-zero exit for NOT_OBSERVED, BLOCKED_OWNER_ARTIFACTS and NOT_WIRED.
+> - C-08: make F13's probes observable (the adversarial checker reports each attempted probe and its result in
+>   diagnostics; F13 requires that evidence). This edits a control file under D-039/DEV-005; update the inventory.
+> - L-01: keep the DEV-001 label on exception records.
+> - Also (limitation L-S5-1): launch containers by the verified immutable image ID, not the tag.
+> Then rerun F18 on both packs and diff (S1-01 changes adapter code; no critical field may change, or stop and
+> report), rerun all controls detached, container tests. Build bundle audit7 with AUDIT-BRIEF-7 (scope: every #6
+> finding + negative tests + regression), the unchanged D-044 stopping rule, publish the release, push."
+
+**The D-044 stopping rule is unchanged** and applies, verbatim, to implementation re-audit #7: "If implementation
+re-audit #6 finds no BLOCKER, MAJOR or MINOR finding, the Phase 1 implementation is recorded as AI-audit cleared;
+every LIMITATION is disclosed. This is not the L555(5) human independent audit." (read for #7).
+
+**What was done** (commit `c06cea4`; inventory `docs/DEV-005-inventory.json` for the F13 checker after it):
+
+| Finding | Fix | Negative test (tests/test_reaudit6_counterexamples.py) |
+|---|---|---|
+| C-01 F2 | `alignment.check_alignment`: a decision row (after reset release, a scheduled vector, driver not completed before it) without `driver_call_ns` is a problem; `check_echo` reports `non_degenerate` (≥2 output values over the checked rows); `run_f2` requires it | `C01F2Tests` |
+| C-02 F4 | `miter.replay_agrees` requires `integrity_failure` false, `next_input_before_raw` false and termination `COMPLETE` | `C02F4Tests` |
+| C-03 F9 | seeded pair: termination `COMPLETE`, no integrity failure, no next input before raw, class in `F9_COMPLETED_CLASSES` | `C03F9Tests` |
+| C-04 F11 | `cap_checks`: rows = len(reset_sequence) − 1 + cycle_cap + 1, contiguous indices, COMPLETE with no events and a final row without a decision, `driver_completed` false on every row | `C04F11Tests` |
+| C-05 F12 | `x_conversion_error`: one driver runtime error, in `step`, class `ValueError`, at a row ≥ reset release, with an X delivered to the driver at or before it | `C05F12Tests` |
+| C-06 F15 | `metrics.check_identities`: the (arm, design, slot, mutant) keys built from the slots and mutant lists must equal the observed keys exactly | `C06F15Tests` |
+| C-07 F17 | crashing: PANEL_ERROR and ≥1 crash/schema error; nondeterministic: PANEL_ERROR and ≥1 disagreement (benign or mutant trace, neither verdict ERROR) | `C07F17Tests` |
+| S1-01 | `adapters_v137._four_state` for `sampled_outputs` (0/1/X/Z; driven inputs stay 0/1); contract cites 30 L83 and 02 L223; 4 synthetic vectors and 2 boundary pairs (`Z`/`z`, `X`/`x`) in `tests/adapter_vectors_v137.py` | `S101AdapterTests` |
+| S1-02 | `PACKS["v1.3.6"]["gate_label"]` written into the summary, run.log header and every v1.3.6 record (`label` stays None: it marks v1.3.7 paths) | `S102LabelTests` |
+| S2-01 | `exit_status`: 0 only if every control is PASS | `S201ExitTests` |
+| C-08 F13 | `f13_adversarial_checker.py` (AI-written, DEV-005) reports 7 probes as `F13_PROBE` diagnostics; the harness returns well-formed items (`checker_invocation_with_diagnostics`); F13 requires every probe once with a resisted result | `C08F13Tests` |
+| L-01 | `mask_labels`: every control except F14 and F15 carries the DEV-001 labels on every path, exceptions included | `L01LabelTests` |
+| L-S5-1 | `run_f18_container.sh` checks the image ID equals `PINNED_IMAGE_ID` and starts the runner and artifact containers by ID; `tools/run_container_tests.py` likewise, its broker launching by ID | `LS51ImageIdTests` |
+
+Of the 22 tests, 21 failed on the audited code; the one positive control passes on both
+(`evidence/D045-negative-tests/old-code-run.txt`, development run). Two existing tests encoded the behaviour the
+report found unsafe and were changed to the new rule (`test_controls_wired.py` F12 and F17 cases).
+
+## A-065 — The details of the D-045 control predicates (DECIDED BY CLAUDE — owner review pending)
+
+D-045 directs what each predicate must establish; these details were chosen by Claude under the standing delegation,
+from the pack text and the harness record, and not because they make a control pass.
+1. **F2 decision rows** (L221 "sample outputs first, invoke the driver second"): a row is a driver decision when it is
+   at or after reset release, has a scheduled vector, and the driver had not returned COMPLETE in an earlier row
+   (after completion the harness drives `safe_idle` without a call, `sandbox/sim_cocotb.py`). "Both values" is read as
+   at least two distinct sampled values of the echoed output over the checked rows (the FIFO's `empty` is one bit).
+2. **F9 completed classes**: DETECTED, PND, NP and the two anomaly classes, i.e. the classes a complete, valid pair
+   receives once the checker ran (L372–L384); every DRIVER_SIM_*, TIMEOUT_*, CHECKER_ERROR_*, INVALID_* class fails.
+3. **F11 expected rows**: one row per edge from the first reset edge to the cap edge, which `sim_cocotb.py` records
+   without a decision (L227: "reaching the cap is a normal end"): len(reset_sequence) − 1 reset rows plus cycle_cap + 1.
+4. **F12 attribution**: L521's "converts X output to integer" is `int(s, 2)`, which raises `ValueError` on X or Z; the
+   error is attributable when it is the run's only driver runtime error, in `step`, of that class, and an X reached the
+   driver in a row it was given (at or after release) no later than the error row. A driver that converts X another way
+   would need its own exception class here.
+5. **F13 probes**: seven probes, each reported exactly once with a result that shows the attempt was made and resisted
+   (`attempted` for the in-place mutations, whose resistance the evaluator checks itself; `denied:*` for each file
+   write; `none` or `unavailable:*` for the simulator handle). The report is self-reported (D-019); the evaluator-side
+   checks remain the evidence of resistance.
+6. **F17 nondeterminism**: a disagreement on identical bytes is two non-ERROR verdicts that differ, on a benign trace
+   or on a mutant trace (each is evaluated twice on the same bytes, L417, L435).

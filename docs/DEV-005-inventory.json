@@ -3,9 +3,9 @@
   "files": [
     {
       "path": "design/fifo/controls/checkers/f13_adversarial_checker.py",
-      "sha256": "1e72bd632d4ed340955a7a2fcf35de4ba46d8b91e4914f247084ee1e85e76b14",
-      "commit": "37e2640",
-      "written_by": "Claude Code (Claude Opus 5.5), D-040 Wave 3",
+      "sha256": "6739ddc8920f0ae9eba34b0f8f8ef875d7b4e9a97c6dce977ed2b2f9fafe6d95",
+      "commit": "c06cea4",
+      "written_by": "Claude Code (Claude Opus 5.5), D-040 Wave 3; probe report added under D-045 (C-08)",
       "label": "AI-written (DEV-005)"
     },
     {

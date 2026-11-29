@@ -15,8 +15,9 @@ Krishika's instruction.
 
 **Bundle hash.** The report gives `47389c92546cac85ef835642e7d9ef20a520cd87e51207b70132f71db5d710fd` and build commit
 `249646573c32471295bc9f4de072f82f77253238`, equal to `dist/openvef-audit-bundle.zip` at `1a9b01f` and the asset of release
-`audit6-47389c92`. It reports 643 manifest entries checked (642 files plus `MANIFEST.sha256` itself is not listed, so
-this count is the auditor's; Claude has not reconciled it).
+`audit6-47389c92`. It reports 643 manifest entries checked, which is correct: `MANIFEST.sha256` lists the 642
+bundled files plus `BUNDLE-INFO.json` (corrected in the D-045 commit; the first version of this note said the count was
+not reconciled).
 
 **What the report says**
 - **NOT CLEARED**: 7 BLOCKER (C-01 F2, C-02 F4, C-03 F9, C-04 F11, C-05 F12, C-06 F15, C-07 F17), 1 MAJOR (S1-01,
