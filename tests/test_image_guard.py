@@ -17,7 +17,8 @@ class ImageGuard(unittest.TestCase):
     def test_pin_values_are_well_formed(self):
         c = conf()
         self.assertEqual(set(c), {"PINNED_IMAGE_TAG", "PINNED_IMAGE_ID", "PINNED_TARBALL",
-                                  "PINNED_TARBALL_SHA256", "PINNED_TARBALL_BYTES"})
+                                  "PINNED_TARBALL_SHA256", "PINNED_TARBALL_BYTES",
+                                  "PINNED_RELEASE_REPO", "PINNED_RELEASE_TAG"})
         self.assertRegex(c["PINNED_IMAGE_ID"], r"^sha256:[0-9a-f]{64}$")
         self.assertRegex(c["PINNED_TARBALL_SHA256"], r"^[0-9a-f]{64}$")
         self.assertRegex(c["PINNED_TARBALL_BYTES"], r"^[1-9][0-9]*$")
@@ -38,6 +39,21 @@ class ImageGuard(unittest.TestCase):
         guard = (REPO / "tools" / "ensure_pinned_image.sh").read_text(encoding="utf-8")
         self.assertNotIn("docker build", guard)
         self.assertIn("docker load", guard)
+
+    def test_missing_tarball_is_fetched_from_the_release_and_checked_before_use(self):
+        """D-043: the download goes to a .part file, its size and SHA-256 are checked, and only then is it moved."""
+        c = conf()
+        self.assertRegex(c["PINNED_RELEASE_REPO"], r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+        self.assertEqual(c["PINNED_RELEASE_TAG"], "pinned-image-" + c["PINNED_IMAGE_ID"][7:15])
+        guard = (REPO / "tools" / "ensure_pinned_image.sh").read_text(encoding="utf-8")
+        dl = guard.index("gh release download")
+        size = guard.index('stat -c %s "$TARBALL.part"')
+        sha = guard.index('sha256sum "$TARBALL.part"')
+        move = guard.index('mv "$TARBALL.part" "$TARBALL"')
+        self.assertLess(dl, size)
+        self.assertLess(size, move)
+        self.assertLess(sha, move)
+        self.assertLess(move, guard.index("docker load"))
 
 
 if __name__ == "__main__":

@@ -2647,3 +2647,41 @@ simulator hang is an evaluator-side failure (L154).
 **What changes.** A driver whose `step` never returns is recorded as TIMEOUT (truncated trace, no checker run,
 L328), never as DRIVER_SIM_ERROR. No frozen value, mask, pack text or control file changes. Calibration runs are
 unaffected (their outcomes are not used, A-043). Regression test: `tests/test_watchdog_timeout.py`.
+
+## D-043 — New codespace with a 240-minute idle timeout; pinned-image tarball released (DECIDED)
+
+**Owner decision by Krishika**, 29 Nov 2026. Takes effect under D-008. Ayush's ratification is pending; it stays the
+single entry in AUDIT-READINESS.md. Recorded by Claude Code at Krishika's instruction. Verbatim:
+
+> "D-043 by Krishika: new codespace with 240-min idle timeout. Before I switch:
+> 1. Push 3f6a6c2.
+> 2. Upload /workspaces/image-cache/openvef-sandbox-565e5547.tar (SHA-256 3c10efa8…f813) as an asset
+>    of a new GitHub release "pinned-image-565e5547", with its .sha256.
+> 3. Write docs/SETUP-NEW-CODESPACE.md: exact commands for a fresh codespace (gh release download
+>    of the tarball, verify the hash, docker load, run tools/ensure_pinned_image.sh until it prints
+>    IMAGE_GUARD OK 565e5547, set up the .venv with CPython 3.11.18 as before, run the host tests).
+>    Make ensure_pinned_image.sh able to fetch the tarball from that release if it is missing locally.
+> 4. Commit (Claude Code author), push, and tell me when it's safe to create the new codespace."
+
+**Why.** Four controls runs after D-041/D-042 stopped before writing F17's record (`controls-20261128T191840Z`,
+`-195200Z`, `-20261129T041218Z`, `-045908Z`; `-20261128T210752Z` stopped in F11). The codespace API reports
+`idle_timeout_minutes: 30`; a detached process is not user activity, so the codespace stops under it. A host-only F17
+measurement (development, not evidence) showed no memory growth (process RSS about 51 MB, about 4.8 GB available)
+before the codespace was restarted; F17's duration was not measured. The idle timeout is applied when a codespace is
+created, so the restart kept 30 minutes.
+
+**What was done.** Item 1: main pushed to `3f6a6c2`. Item 2: release `pinned-image-565e5547` (target `3f6a6c2`, not
+marked latest) with `openvef-sandbox-565e5547.tar` (98,156,544 bytes; GitHub asset digest
+`sha256:3c10efa8fe197a94d483d994cc397cb74be96292e93e3118303c2389645cf813`, equal to `PINNED_TARBALL_SHA256`) and
+`openvef-sandbox-565e5547.tar.sha256`. The image holds only the pinned base, Yosys/mcy, iverilog and
+`requirements.lock` (sandbox/Dockerfile). Item 3: `docs/SETUP-NEW-CODESPACE.md`; `tools/pinned-image.conf` gains
+`PINNED_RELEASE_REPO` and `PINNED_RELEASE_TAG`; when `PINNED_TARBALL` is missing, `tools/ensure_pinned_image.sh`
+downloads the asset to `<tarball>.part`, checks size and SHA-256 against the config, and only then moves it into place
+and loads it (`tests/test_image_guard.py`). The image ID check, the never-build rule and the stdout status lines are
+unchanged. Exercised with a scratch copy of the guard and config (absent test tag, scratch tarball path): download,
+checks and move succeeded; with a wrong SHA-256 in the config the guard exited 3 and removed the `.part` file. The real
+image and tarball were not touched.
+
+**What changes.** No evaluator code, frozen value, pack text, control file or evidence changes. The pinned image ID
+and tarball hash are unchanged (D-028). The host interpreter rebuilt in the new codespace is development only and may
+have a different SHA-256 from the first build (`518f54d1…`).
