@@ -2895,3 +2895,89 @@ Chosen by Claude under the standing delegation, from the pack text and the harne
 3. **F13 results**: after `denied:` or `unavailable:` exactly one exception class name (`[A-Za-z_][A-Za-z0-9_]*`).
 4. **F2 rows replayed**: three (first, middle, last checked decision rows with a 0/1 echoed output); each in its own
    artifact process, so no state carries between replays.
+
+## D-047 — Response to implementation re-audit #8 (DECIDED)
+
+**Owner decision by Krishika**, 29 Nov 2026, on a Claude (claude.ai) triage of implementation re-audit #8 (OpenAI
+GPT-6.2, operated by Krishika; bundle `da344d31…8e47`; **NOT CLEARED**, 3 BLOCKER / 0 MAJOR / 1 MINOR / 22 LIMITATION;
+`docs/reviews/implementation-reaudit8-gpt6-2026-11-29.md`, SHA-256 `fc2f0eaf…1550`, committed alone with its note in
+`117211b`). Takes effect under D-008; Ayush's ratification stays the single entry in AUDIT-READINESS.md. All findings
+accepted. Recorded by Claude Code at Krishika's instruction. Verbatim:
+
+> "Same rule: each auditor counterexample (and each test in the report's "Recommended additional negative tests"
+> table) becomes a negative test that fails on the #8 code by assertion (tracebacks in evidence/D047-negative-tests/)
+> and passes after the fix.
+> 1. R3-01 F2: replay counterfactuals at EVERY eligible decision row (not 3); include an unmodified baseline replay;
+>    compare complete earlier decision vectors, not just the echoed field; reproducibility failure is non-PASS. State
+>    the remaining determinism assumption precisely.
+> 2. R1-01 F12: replace message-equality attribution with counterfactual replay at the error row via replay_steps:
+>    (a) almost_full set to a valid binary value with all other outputs unchanged → no error; (b) almost_full kept X
+>    with every other X-valued output set to a valid value → the same error. Both required. Unrelated-port conversion
+>    must fail.
+> 3. R3-02 F17: split every role into separate obligations (benign compatibility; exposed-case availability and
+>    performance; raw-only availability and performance; mutant-verdict consistency; required/forbidden events).
+>    NOT_EXERCISED only for an obligation with no qualifying observation; any demonstrated failure takes precedence and
+>    fails the role. Cover all 8 recommended tests.
+> 4. R2-01: rename the replay message test accurately; add a simulation-backed test asserting
+>    driver_runtime.exception_message, error row, classification and exclusion from T_i.
+> 5. P1 F10: add the same counterfactual idea (flip the sampled full at the tie row in replay; the scheduled input must
+>    change accordingly), so the tie is shown causal.
+> 6. Update A-065/A-066 (or a new A-067) accordingly.
+> Rerun F18 on both packs and diff (stop if any critical field changes), all controls detached, container tests. Build
+> audit9 with AUDIT-BRIEF-9 (unchanged D-044 rule), publish, push."
+
+**The D-044 stopping rule is unchanged** and applies, verbatim, to implementation re-audit #9.
+
+| Item | Fix (commit `22de3d6`) | Tests (tests/test_reaudit8_counterexamples.py) |
+|---|---|---|
+| 1 R3-01 F2 | `run_controls.f2_counterfactual`: one unmodified baseline replay of all recorded calls, and one counterfactual replay per eligible decision row (all of them); `reproduces` compares complete vectors `{**vector, **held}` with the recorded next inputs; any replay that does not reproduce, raises or returns nothing fails | `R301F2Tests` (the auditor's selectively reactive driver; another earlier field changed) |
+| 2 R1-01 F12 | `x_conversion_error`: replays at the error row (a) `almost_full` = 0 and = 1, other outputs as recorded → no error; (b) `almost_full` as recorded (X), every other X/Z output made valid → the same ValueError and message; earlier decisions reproduced. Message equality alone no longer attributes | `R101F12Tests` (the auditor's unrelated conversion with the identical message; another X output converted) |
+| 3 R3-02 F17 | `role_obligations`: each role split into obligations (`benign_compatible`, `exposed_all_detected` / `exposed_zero_sensitivity`, `raw_only_consistent_pass` / `raw_only_stricter_event`, `mutant_verdicts_consistent`, and the role's required event); `_stream_expectation` takes the worst (FAIL > NOT_OBSERVED > NOT_EXERCISED > PASS); `run_f17` reports `obligations_per_stream` and fails first on any FAIL | `R302F17Tests` (the four F17 recommended tests and the auditor's whole-F17 case) |
+| 4 R2-01 | `HarnessSideTests.test_replay_steps_returns_the_driver_exception_message` (renamed); `SimulatorEventTests` runs the real F12 driver on the real M-x mutant through the simulator | `SimulatorEventTests` |
+| 5 P1 F10 | `f10_counterfactual`: on both runs, the unmodified replay reproduces every decision through the tie row, and inverting the sampled `full` at the tie row changes the decision (to the other run's, where the other outputs are equal) | `P1F10Tests` |
+| 6 | A-067 (below); A-065 items 1 and 4 and A-066 items 2 and 4 are superseded by it | — |
+
+`sandbox/harness.py` `task_replay_steps` now also takes `replays` (several step lists, each in its own fresh artifact
+process, one container per request).
+
+**Old-code runs** (development, host `.venv`; full `unittest -v` output): `evidence/D047-negative-tests/reaudit8-code-run.txt`
+— on the #8 code: 15 tests, 9 failures, all `AssertionError`, no missing-name error; positive controls and the case
+the #8 code already rejected pass; the simulator test is skipped there (the scratch worktree is not readable by the
+sandbox uid). After that run one line of the simulator test changed (`event.get("exception_message")`, so an absent
+message fails by assertion; commit after `22de3d6`); the negative tests are unchanged.
+`sim-event-propagation-removed-run.txt` — the simulator test with the two `exception_message` lines removed from
+`sandbox/sim_cocotb.py`: FAIL by assertion (`None != "invalid literal for int() with base 2: 'X'"`); it passes on the
+real code. Existing tests updated to the new interfaces: `test_reaudit7_counterexamples.py` (fake harness takes
+`replays`; F12 tests give a test-local driver), `test_reaudit6_counterexamples.py` (same), `test_controls_wired.py`
+(F10/F12 counterfactuals held satisfied there; F17 stream with a raw-only case).
+
+## A-067 — Counterfactual replays and F17 obligations (DECIDED BY CLAUDE — owner review pending)
+
+Supersedes A-065 items 1 and 4 and A-066 items 2 and 4. Chosen by Claude under the standing delegation, from the pack
+text and the harness record, not to make a control pass.
+1. **Replay and its determinism assumption** (F2, F10, F12). A replay constructs the driver with the harness seed in a
+   fresh artifact process and calls `step` with recorded (or recorded-then-changed) outputs; the decisions are the
+   artifact's own return values, read by the harness process, in which no artifact code runs. The checks take a
+   replayed decision as the driver's decision on those calls. Precisely: what is shown holds for the finite set of call
+   sequences replayed; it is not a proof that the driver is deterministic. A driver whose decisions depend on anything
+   but (seed, the calls so far) — entropy, time, process state — is caught only if that changes a replayed decision; it
+   could reproduce every recorded decision by coincidence. Every recorded decision row is replayed (baseline), so a
+   coincidence would have to hold on all of them.
+2. **F2**: eligible rows are the decision rows (driver called, not completed, a scheduled vector) whose echoed output is
+   0/1; every one is challenged. Earlier decisions are compared as complete vectors after the held inputs are applied.
+3. **F12**: the valid values for `almost_full` are "0" and "1" (both replayed); "every other X-valued output" means every
+   other output holding X or Z (either case), each such bit replaced by 0. "The same error" is class ValueError and the
+   same reported message as the run's event (the message is self-reported, D-019).
+4. **F17 obligations** (L526, L427, L435): reference — benign compatible; every exposed case detected; mutant verdicts
+   consistent. Always-PASS — benign compatible; zero sensitivity (consistent PASS on every exposed case; NA without
+   one); consistent PASS on every raw-only case; mutant verdicts consistent. Always-FAIL — PANEL_FALSE_ALARM.
+   Stimulus-literal — at least one benign false-alarm event. Crashing — PANEL_ERROR with at least one crash or schema
+   error. Stricter-than-mask — benign compatible; at least one PANEL_STRICTER_THAN_MASK_EVENT on a raw-only case;
+   mutant verdicts consistent. Nondeterministic — PANEL_ERROR with at least one disagreement on identical bytes
+   (NOT_OBSERVED otherwise, probable only, A-060). An obligation is NOT_EXERCISED only with no qualifying observation
+   (no benign trace, no exposed case, no raw-only case, no evaluated mutant case, as the obligation needs). Under A-062's
+   union reading, each obligation must PASS in at least one stream and FAIL in none; a FAIL in any stream fails the
+   control before any other status.
+5. **F10**: the tie row is the first raw divergence, where `full` differs and the next inputs diverge. On each run the
+   inverted `full` must change the decision; where the two runs' other outputs at the tie row are equal, it must give
+   the other run's recorded decision.

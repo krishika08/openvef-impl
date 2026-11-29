@@ -1,0 +1,32 @@
+D-047 R2-01: SimulatorEventTests of tests/test_reaudit8_counterexamples.py (SHA-256 a21ec7d557bcb03373803b77a07b987bc142d3b14eac09bcd2ce69f8458e2ed3) run in a worktree of 705d437 with the two lines that copy exception_message into the driver_runtime event removed from sandbox/sim_cocotb.py (diff below), real simulator through the artifact containers. Host .venv CPython 3.11.18; development run, not evidence. Recorded 2026-11-29T19:17:50Z.
+
+diff --git a/sandbox/sim_cocotb.py b/sandbox/sim_cocotb.py
+index 64cb0a7..9f67b43 100644
+--- a/sandbox/sim_cocotb.py
++++ b/sandbox/sim_cocotb.py
+@@ -200,8 +200,6 @@ async def openvef_driver_run(dut):
+                 value = artifact.step(cycle_index, dict(snapshot))
+             except ArtifactFailed as exc:
+                 event = {"kind": "driver_runtime", "phase": "step", "exception_class": exc.exception_class, "cycle": n}
+-                if getattr(exc, "exception_message", None) is not None:  # D-046 R1-01 (self-reported, D-019)
+-                    event["exception_message"] = exc.exception_message
+                 events.append(event)
+                 value = None
+             except ArtifactHostError as exc:
+
+test_simulated_f12_mutant_run_records_the_exception_message (test_reaudit8_counterexamples.SimulatorEventTests.test_simulated_f12_mutant_run_records_the_exception_message)
+The real F12 driver on the real M-x mutant through the simulator: the driver_runtime event carries ... FAIL
+
+======================================================================
+FAIL: test_simulated_f12_mutant_run_records_the_exception_message (test_reaudit8_counterexamples.SimulatorEventTests.test_simulated_f12_mutant_run_records_the_exception_message)
+The real F12 driver on the real M-x mutant through the simulator: the driver_runtime event carries
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspaces/d047-sim-demo/tests/test_reaudit8_counterexamples.py", line 301, in test_simulated_f12_mutant_run_records_the_exception_message
+    self.assertEqual(event.get("exception_message"),
+AssertionError: None != "invalid literal for int() with base 2: 'X'"
+
+----------------------------------------------------------------------
+Ran 1 test in 13.079s
+
+FAILED (failures=1)
