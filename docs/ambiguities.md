@@ -2617,6 +2617,8 @@ per-run limit and the per-step bound are the frozen item 9 (B3; `docs/fifo-froze
 wall-clock limit on each simulation run (RTL or null). The per-`step` watchdog uses the same value"; D-006 "watchdog
 per run"). They stay frozen and unchanged. The implementation is in A-064.
 
+**Item 3 done (29 Nov 2026, second codespace, D-043).** Controls `controls-20261129T095042Z` (pinned image, clean tree `4e672c8`): F1–F15 and F17 all PASS; container tests `container-tests-20261129T105130Z` (520 pass, 3 skipped, 0 refused). No control file changed, so the DEV-005 inventory is unchanged (`tests/test_controls_provenance.py` passes). The earlier stopped runs stay INCOMPLETE. Control records are "AI-written (DEV-005)": internal consistency, not independent validation; development runs, not F18 evidence.
+
 ## A-064 — When the run's wall-clock limit starts, and what its expiry during a driver step is (DECIDED BY CLAUDE — owner review pending)
 
 **Question.** With one T applied per run and per step (B3), when does the per-run clock start, and what is recorded
