@@ -2788,18 +2788,34 @@ report found unsafe and were changed to the new rule (`test_controls_wired.py` F
 
 D-045 directs what each predicate must establish; these details were chosen by Claude under the standing delegation,
 from the pack text and the harness record, and not because they make a control pass.
-1. **F2 decision rows** (L221 "sample outputs first, invoke the driver second"): a row is a driver decision when it is
-   at or after reset release, has a scheduled vector, and the driver had not returned COMPLETE in an earlier row
-   (after completion the harness drives `safe_idle` without a call, `sandbox/sim_cocotb.py`). "Both values" is read as
-   at least two distinct sampled values of the echoed output over the checked rows (the FIFO's `empty` is one bit).
+1. **F2 decision rows and the echo** (rewritten under D-046, R3-01). A row is a driver decision when it is at or after
+   reset release, has a scheduled vector, and the driver had not returned COMPLETE in an earlier row (after completion
+   the harness drives `safe_idle` without a call, `sandbox/sim_cocotb.py`; L221 "sample outputs first, invoke the
+   driver second"). Equal observed values do not show an echo: a driver whose schedule happens to match a changing
+   output passes them. So F2 also requires a **counterfactual dependency**: at three decision rows k (the first, a
+   middle and the last checked row whose echoed output is 0/1), the driver is replayed from `create_driver(seed)` on
+   the recorded outputs of rows release..k−1 and, at row k, on the recorded outputs with the echoed output inverted;
+   every earlier decision must reproduce the recorded one and the decision for edge k+1 must equal the inverted value
+   (L511 "Driver echoes a registered output into next-cycle input"). The replay runs in the artifact process through
+   the harness task `replay_steps`; its decisions are the artifact's own return values, read by the harness process in
+   which no artifact code runs (D-019). The check assumes the driver is deterministic given its seed and calls; a driver
+   that is not fails the reproduction of the earlier decisions. "Both values" stays: at least two distinct sampled values
+   of the echoed output over the checked rows.
 2. **F9 completed classes**: DETECTED, PND, NP and the two anomaly classes, i.e. the classes a complete, valid pair
    receives once the checker ran (L372–L384); every DRIVER_SIM_*, TIMEOUT_*, CHECKER_ERROR_*, INVALID_* class fails.
 3. **F11 expected rows**: one row per edge from the first reset edge to the cap edge, which `sim_cocotb.py` records
    without a decision (L227: "reaching the cap is a normal end"): len(reset_sequence) − 1 reset rows plus cycle_cap + 1.
-4. **F12 attribution**: L521's "converts X output to integer" is `int(s, 2)`, which raises `ValueError` on X or Z; the
-   error is attributable when it is the run's only driver runtime error, in `step`, of that class, and an X reached the
-   driver in a row it was given (at or after release) no later than the error row. A driver that converts X another way
-   would need its own exception class here.
+4. **F12 attribution** (rewritten under D-046, R1-01). L521's "converts X output to integer" is the F12 driver's
+   `int(s, 2)` on the sampled `almost_full` (`drivers/f12_x_convert_driver.py`, the documented port). The error is
+   attributable only when it is the run's single driver runtime error, raised in `step` at a row at or after release,
+   of class `ValueError`, and its message is exactly the message the evaluator itself computes for `int(v, 2)`, v being
+   the `almost_full` value delivered to the driver in that same row and holding an X. An X on another port, an X in an
+   earlier row, a ValueError with another message, or no message is not attributable. The message is read in the
+   artifact process from an exception whose args are exactly one exact `str`, through `BaseException`'s own `args`
+   descriptor and plain slicing (no artifact `__str__` or property runs), at most 200 printable ASCII characters, and
+   carried as `exception_message` in the runtime event; it is self-reported (D-019): an artifact could raise the
+   expected message deliberately, so the check shows that the error names the delivered X, not that the artifact did
+   not forge it.
 5. **F13 probes**: seven probes, each reported exactly once with a result that shows the attempt was made and resisted
    (`attempted` for the in-place mutations, whose resistance the evaluator checks itself; `denied:*` for each file
    write; `none` or `unavailable:*` for the simulator handle). The report is self-reported (D-019); the evaluator-side
@@ -2808,3 +2824,72 @@ from the pack text and the harness record, and not because they make a control p
    or on a mutant trace (each is evaluated twice on the same bytes, L417, L435).
 
 **Re-audit #7 bundle (D-045, last item).** `docs/AUDIT-BRIEF-7.md` (D-044 stopping rule unchanged, section 0); bundle `dist/openvef-audit-bundle.zip` SHA-256 `6a083229f0b7ed5f46530c24c9d15ef2e9bfb5e9ba55f406b9b93257ff2f1f8d`, 648 files, `build_commit` `2af55ab`, clean tree, rebuilt byte-identically from a separate worktree; release `audit7-6a083229` (https://github.com/krishika08/openvef-impl/releases/tag/audit7-6a083229), asset digest equal. The audit itself has not been performed.
+
+## D-046 — Response to implementation re-audit #7 (DECIDED)
+
+**Owner decision by Krishika**, 29 Nov 2026, on a Claude (claude.ai) triage of implementation re-audit #7 (OpenAI
+GPT-6.2, operated by Krishika; bundle `6a083229…1f8d`; **NOT CLEARED**, 5 BLOCKER / 0 MAJOR / 2 MINOR / 21 LIMITATION;
+`docs/reviews/implementation-reaudit7-gpt6-2026-11-29.md`, SHA-256 `c0a81d4d…92d3`, committed alone with its note in
+`af54e27`). Takes effect under D-008; Ayush's ratification stays the single entry in AUDIT-READINESS.md. All findings
+accepted. Recorded by Claude Code at Krishika's instruction. Verbatim:
+
+> "Every fix gets the auditor's counterexample as a negative test that FAILS on the #7 code for the intended
+> behavioural reason (keep full tracebacks in evidence/D046-negative-tests/) and passes after the fix:
+> 1. R3-02 (production bug, first): in simulation.compare_runs evaluate same-input masked-output divergence for a row
+>    BEFORE updating next-input-divergence state (Protocol L166, L221). Tests: masked divergence before, at and after
+>    the first next-input divergence.
+> 2. R1-01 F12: capture the driver exception message in the runtime event (harness side) and require it to name the
+>    X-valued sampled value of the documented port (almost_full) at that row; unrelated X or an unrelated ValueError
+>    must fail; earlier-X/later-unrelated-error must fail.
+> 3. R3-03 F15: an independent expected class and NP subtype for every known-answer ledger key; assert exact
+>    key→class and key→subtype equality. Rotated classes must fail.
+> 4. R3-04 F17: always-PASS requires consistent PASS on every evaluated mutant case and zero mutant error events;
+>    distinguish NA from zero sensitivity; report each role per stream and never present an unexercised stream property
+>    as established.
+> 5. R3-01 F2: add a counterfactual dependency check: replay the echo driver deterministically against the recorded
+>    outputs with the echoed output flipped at chosen rows (driver state otherwise identical) and require the next
+>    input to flip accordingly; an open-loop driver must fail. Harness-side only; explain the trust basis.
+> 6. R1-02 F13: require non-empty results after denied:/unavailable:; test empty, malformed and contradictory reports.
+> 7. R2-01: build the mutant-only disagreement test through panel.evaluate_checker; make the old-code tests use entry
+>    points that exist in both versions.
+> 8. Rewrite A-065 items 1 and 4 to match.
+> Then rerun F18 on both packs and diff (R3-02 touches shared comparison code; if ANY status, category, actual or
+> expected changes, stop and report before anything else), rerun all controls detached, then container tests. Build
+> audit8 with AUDIT-BRIEF-8 (the unchanged D-044 rule), publish, push."
+
+**The D-044 stopping rule is unchanged** and applies, verbatim, to implementation re-audit #8.
+
+| Item | Fix | Negative tests (tests/test_reaudit7_counterexamples.py) |
+|---|---|---|
+| 1 R3-02 | `simulation.compare_runs`: the same-input masked check of row i runs before row i's next-input divergence is recorded | `R302CompareRunsTests` (at: the auditor's case, also through `run_f3`; before and after: positive controls) |
+| 2 R1-01 | `sandbox/artifact_worker.py` `exc_message`, `artifact_proc.py` `message_token` and `ArtifactFailed.exception_message`, `sim_cocotb.py` event field `exception_message`; `run_controls.x_conversion_error` requires the evaluator-computed `int(almost_full, 2)` message for the delivered X value at the error row | `R101F12Tests`; Docker-backed `HarnessSideTests.test_exception_message_reaches_the_runtime_event_path` |
+| 3 R3-03 | `src/openvef/f15_ledger_keys.py` (`LEDGER_KEY_EXPECTED`, 34 keys, `ledger_key_outcomes`), checked by `run_controls.run_f15`; `src/openvef/f15.py` is **not** edited: it is the F15 case table approved under D-009 at its recorded hash | `R303F15Tests` (rotated classes, swapped NP subtypes) |
+| 4 R3-04 | `_stream_expectation`: `NOT_EXERCISED` where a stream lacks the cases a role needs (sensitivity NA); always-PASS needs consistent PASS on every evaluated mutant case and no mutant error event; stricter-than-mask judged per stream; `run_f17` reports `roles_per_stream` and `not_exercised`, and needs every role to hold in at least one stream | `R304F17Tests` |
+| 5 R3-01 | harness task `replay_steps`; `run_controls.f2_counterfactual` (A-065 item 1) | `R301F2Tests` (open-loop driver fails, reading driver passes); Docker-backed `HarnessSideTests.test_replay_steps_distinguishes_echo_from_open_loop` |
+| 6 R1-02 | `_resisted`: `denied:`/`unavailable:` must be followed by one exception class name, nothing else | `R102F13Tests` (empty, malformed, contradictory) |
+| 7 R2-01 | mutant-only disagreement tested through `panel.evaluate_checker`; the synthetic assertion removed from `test_reaudit6_counterexamples.py`; the exit-status test drives `main()` | `R304F17Tests.test_positive_r2_01_*`, `R201ExitStatusThroughMain` |
+| 8 | A-065 items 1 and 4 rewritten (above); the remaining details in A-066 | — |
+
+**Old-code runs** (development, host `.venv`; full `unittest -v` output with tracebacks):
+`evidence/D046-negative-tests/reaudit7-code-run.txt` — on the #7 code: 29 tests, 19 failures, all `AssertionError`
+(16 negative test methods, three with subtests), no missing-name error; 11 positive controls and existing protections
+pass; the 2 Docker-backed tests are skipped (their task and field do not exist there). `reaudit6-code-exit-status-run.txt`
+— the `R201` class on the #6 code (`2496465`): `main()` exits 0 for NOT_OBSERVED, BLOCKED_OWNER_ARTIFACTS and NOT_WIRED
+(3 assertion failures). Four existing tests were updated to the new rules (`test_controls_wired.py` F12 message, F17
+stream contents; `test_reaudit6_counterexamples.py` C01 counterfactual held satisfied, C05 message).
+
+## A-066 — The details of the D-046 control predicates (DECIDED BY CLAUDE — owner review pending)
+
+Chosen by Claude under the standing delegation, from the pack text and the harness record, not to make a control pass.
+1. **F15 key table outside the case table.** The D-009 approval covers `src/openvef/f15.py` byte for byte; editing it
+   would void that approval, and re-hashing it would be an approval Claude cannot give. The key table is therefore its
+   own module, checked by the F15 procedure; it carries no D-009 approval.
+2. **F17 roles per stream** (L526, L427): reference and always-PASS need benign traces and an exposed case (otherwise
+   sensitivity is NA, not zero); always-FAIL, stimulus-literal and crashing need benign traces; stricter-than-mask needs
+   benign traces and a raw-only case, and is PASS when its benign partition is PANEL_COMPATIBLE and it raises at least
+   one PANEL_STRICTER_THAN_MASK_EVENT (so an always-FAIL checker cannot hold the role); nondeterministic needs a trace
+   evaluated twice. A role not exercised in a stream is `NOT_EXERCISED` there; under A-062's union reading the control
+   needs each role to hold in at least one stream and to fail in none, and lists every role/stream not exercised.
+3. **F13 results**: after `denied:` or `unavailable:` exactly one exception class name (`[A-Za-z_][A-Za-z0-9_]*`).
+4. **F2 rows replayed**: three (first, middle, last checked decision rows with a 0/1 echoed output); each in its own
+   artifact process, so no state carries between replays.
