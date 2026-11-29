@@ -199,8 +199,10 @@ async def openvef_driver_run(dut):
             try:
                 value = artifact.step(cycle_index, dict(snapshot))
             except ArtifactFailed as exc:
-                events.append({"kind": "driver_runtime", "phase": "step", "exception_class": exc.exception_class,
-                               "cycle": n})
+                event = {"kind": "driver_runtime", "phase": "step", "exception_class": exc.exception_class, "cycle": n}
+                if getattr(exc, "exception_message", None) is not None:  # D-046 R1-01 (self-reported, D-019)
+                    event["exception_message"] = exc.exception_message
+                events.append(event)
                 value = None
             except ArtifactHostError as exc:
                 finish({"error": f"artifact host error: {exc}", "cycle": n})

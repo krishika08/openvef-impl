@@ -72,7 +72,9 @@ class C01F2Tests(unittest.TestCase):
                 mock.patch.object(RC, "sim_context", return_value=CTX), \
                 mock.patch.object(RC, "_timeout", return_value=2.0), \
                 mock.patch.object(RC, "run_outcome", return_value=None), \
-                mock.patch.object(RC, "driver_run", return_value=result):
+                mock.patch.object(RC, "driver_run", return_value=result), \
+                mock.patch.object(RC, "f2_counterfactual", return_value={"rows": [], "follows": True}):
+            # D-046 R3-01: the counterfactual is tested in test_reaudit7_counterexamples; here it is held satisfied
             return RC.run_f2(REPO)
 
     def test_auditor_constant_echo_without_driver_call_times(self):
@@ -164,9 +166,11 @@ class C05F12Tests(unittest.TestCase):
     def mutant(self, x_row=None, exc="ValueError", cycle=1):
         rows = [{"cycle_index": i, OUT: {"almost_full": "X" if i == x_row else "0"}, NXT: {}, "driver_completed": False}
                 for i in range(3)]
+        value = rows[cycle][OUT]["almost_full"]  # D-046 R1-01: the message int(v, 2) gives for the delivered value
         return {"mutant": {"rows": rows, "reset_release_cycle": 1,
                            "events": [{"kind": "driver_runtime", "phase": "step", "exception_class": exc,
-                                       "cycle": cycle}]}}
+                                       "cycle": cycle,
+                                       "exception_message": f"invalid literal for int() with base 2: {value!r}"}]}}
 
     def f12(self, cap):
         return pair_controls(RC.run_f12, [{"class": P.DRIVER_SIM_NO_MASKED, "comparison": comparison()}], [cap])
@@ -211,7 +215,8 @@ class C07F17Tests(unittest.TestCase):
     @staticmethod
     def ev(crash=0, nondet=0, mutant_evals=()):
         return {"benign": {"partition": panel.PANEL_ERROR,
-                           "events": {"crash_or_schema_error": crash, "nondeterminism": nondet, "false_alarm": 0}},
+                           "events": {"crash_or_schema_error": crash, "nondeterminism": nondet, "false_alarm": 0},
+                           "B": 2},
                 "mutant_events": {"detections": 0, "misses": 0, "PANEL_ERROR_EVENT": 0,
                                   "PANEL_STRICTER_THAN_MASK_EVENT": 0},
                 "mutant_cases": [{"evals": e} for e in mutant_evals]}
@@ -225,8 +230,9 @@ class C07F17Tests(unittest.TestCase):
         self.assertNotEqual(RC._stream_expectation("crashing", self.ev(nondet=2))[0], "PASS")
         self.assertEqual(RC._stream_expectation("crashing", self.ev(crash=1))[0], "PASS")
         self.assertEqual(RC._stream_expectation("nondeterministic", self.ev(nondet=1))[0], "PASS")
-        self.assertEqual(RC._stream_expectation("nondeterministic", self.ev(mutant_evals=[("PASS", "FAIL")]))[0],
-                         "PASS")
+        # D-046 R2-01: the mutant-only disagreement case is tested through panel.evaluate_checker in
+        # tests/test_reaudit7_counterexamples.py (its benign partition is PANEL_COMPATIBLE, not the synthetic PANEL_ERROR
+        # this helper hard-codes), so it is no longer asserted here.
 
 
 class S101AdapterTests(unittest.TestCase):

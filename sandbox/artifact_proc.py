@@ -37,9 +37,10 @@ REQUIRED_SIGNATURES = {
 class ArtifactFailed(Exception):
     """The artifact's own failure: raised, ended, or broke the message schema."""
 
-    def __init__(self, phase: str, exception_class: str):
+    def __init__(self, phase: str, exception_class: str, exception_message: Optional[str] = None):
         super().__init__(f"{phase}: {exception_class}")
         self.phase, self.exception_class = phase, exception_class
+        self.exception_message = exception_message  # D-046 R1-01: self-reported (D-019); None if absent or rejected
 
 
 class ArtifactHostError(RuntimeError):
@@ -48,6 +49,13 @@ class ArtifactHostError(RuntimeError):
 
 class Opaque:
     """A value of a type that has no plain form (never equal to anything plain)."""
+
+
+def message_token(text: Any) -> Optional[str]:
+    """D-046 R1-01: a reported exception message is kept only as printable ASCII of at most 200 characters."""
+    if isinstance(text, str) and len(text) <= 200 and all(32 <= ord(c) < 127 for c in text):
+        return text
+    return None
 
 
 def class_token(name: Any) -> str:
@@ -165,9 +173,9 @@ class ArtifactProcess:
                 raise ValueError("reply")
             if "raised" in reply:
                 r = reply["raised"]
-                if not (isinstance(r, list) and len(r) == 2 and isinstance(r[0], str)):
+                if not (isinstance(r, list) and len(r) in (2, 3) and isinstance(r[0], str)):
                     raise ValueError("raised")
-                raise ArtifactFailed(phase, class_token(r[1]))
+                raise ArtifactFailed(phase, class_token(r[1]), message_token(r[2]) if len(r) == 3 else None)
             if key not in reply:
                 raise ValueError("key")
             return decode(reply[key]) if key == "value" else reply[key]

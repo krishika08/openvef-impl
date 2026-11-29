@@ -49,6 +49,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import sys
 import time
 import traceback
@@ -59,7 +60,7 @@ sys.path.insert(0, str(REPO / "src"))
 sys.path.insert(0, str(REPO / "runner"))
 
 import run_f18 as F18  # noqa: E402  (identity helpers and pinned-interpreter constants)
-from openvef import eda, f14, f15, freeze, simulator_stages  # noqa: E402
+from openvef import eda, f14, f15, f15_ledger_keys, freeze, metrics, simulator_stages  # noqa: E402
 from openvef import miter, mutants, panel, pair_runner, static_file  # noqa: E402
 from openvef import sandbox as sandbox_mod  # noqa: E402
 from openvef import pairs as P  # noqa: E402
@@ -132,7 +133,16 @@ def run_f15(baseline: Path) -> dict:
     rec = f15.run(baseline)
     provisional, approvals = reading_status(
         "F15-case-table", "case table built by Claude (plan §2 label (a)); approval absent or bytes changed")
-    return {"status": rec.pop("status"), "provisional": provisional, "approvals": approvals, "details": rec}
+    # D-046 R3-03 (L303, L411): exact key -> class and key -> NP subtype on the known-answer ledger, from the table in
+    # openvef.f15_ledger_keys (outside the approved case table; A-066, owner review pending).
+    slots, mutants = f15.ledger_scenario()
+    keys = f15_ledger_keys.ledger_key_outcomes(metrics.build_ledger(slots, mutants))
+    status = rec.pop("status")
+    if status == "PASS" and not all(k["ok"] for k in keys):
+        status = "FAIL"
+    return {"status": status, "provisional": provisional, "approvals": approvals, "details": rec,
+            "ledger_key_outcomes": {"keys": len(keys), "failures": [k for k in keys if not k["ok"]],
+                                    "source": "openvef.f15_ledger_keys (D-046, A-066; not part of the D-009 case table)"}}
 
 
 # --- F1 and F3 (D-036 item 4): the reference driver with the F6 correct checker (D-007 (4)) ---------------------
@@ -575,6 +585,53 @@ def _checker_static(rel: str) -> tuple[dict, str | None, dict | None]:
 
 # --- F2 (L511) ----------------------------------------------------------------------------------------------------
 
+F2_COUNTERFACTUAL_ROWS = 3  # A-065 item 1: the first, a middle and the last checked decision row
+
+
+def _flip(value: str) -> str | None:
+    """Each bit of a 0/1 string inverted; None if it holds X or Z (no defined opposite)."""
+    if not value or set(value) - {"0", "1"}:
+        return None
+    return "".join("1" if c == "0" else "0" for c in value)
+
+
+def f2_counterfactual(source: str, result: dict, design: dict, out_port: str, in_port: str, timeout_s: float) -> dict:
+    """D-046 R3-01 (L511 "Driver echoes a registered output into next-cycle input"): replay the driver on the recorded
+    outputs, with the echoed output inverted at a chosen decision row k and every earlier call unchanged, and require
+    the decision for edge k+1 to follow it (input = the inverted output), while every earlier decision reproduces the
+    recorded one. A driver that does not read the output gives the same decision and fails. Each row is replayed in its
+    own artifact process from create_driver(seed) (harness task replay_steps); see its docstring for the trust basis."""
+    rows = result.get("rows") or []
+    release = len(design["reset_sequence"]) - 1
+    checked = [n for n in range(release, len(rows) - 1) if not rows[n]["driver_completed"] and rows[n][NEXT] is not None
+               and _flip(rows[n][OUTPUTS].get(out_port, "")) is not None]
+    if not checked:
+        return {"rows": [], "follows": False, "reason": "no decision row with a 0/1 echoed output"}
+    picks = sorted({checked[0], checked[len(checked) // 2], checked[-1]})[:F2_COUNTERFACTUAL_ROWS]
+    out = []
+    for k in picks:
+        flipped = _flip(rows[k][OUTPUTS][out_port])
+        steps = [[n - release, rows[n][OUTPUTS]] for n in range(release, k)]
+        steps.append([k - release, {**rows[k][OUTPUTS], out_port: flipped}])
+        r = sandbox_mod.run_harness({"task": "replay_steps", "driver_source": source, "seed": SEED, "steps": steps},
+                                    timeout_s)
+        values = (r.result or {}).get("values") if not r.timed_out else None
+        rec = {"row": k, "flipped_output": flipped, "recorded_input": rows[k][NEXT].get(in_port)}
+        if values is None or len(values) != len(steps) or (r.result or {}).get("raised"):
+            rec.update(ok=False, reason="replay did not return a decision for every call",
+                       harness=("timeout" if r.timed_out else {k2: v for k2, v in (r.result or {}).items()
+                                                               if k2 != "values"}))
+        else:
+            prior_ok = all(isinstance(v, dict) and v.get(in_port) == rows[release + i][NEXT].get(in_port)
+                           for i, v in enumerate(values[:-1]))
+            last = values[-1]
+            rec.update(prior_decisions_reproduced=prior_ok,
+                       counterfactual_input=last.get(in_port) if isinstance(last, dict) else last,
+                       ok=prior_ok and isinstance(last, dict) and last.get(in_port) == flipped)
+        out.append(rec)
+    return {"rows": out, "follows": all(r["ok"] for r in out)}
+
+
 F2_DRIVER = "drivers/f2_echo_driver.py"
 F2_ECHO = "drivers/f2_echo.json"
 
@@ -615,10 +672,13 @@ def run_f2(baseline: Path) -> dict:
         problems = check_alignment(r, design)
         e = check_echo(r, design, out_port, in_port)
         # D-045 C-01: a non-degenerate echo (the output takes both values; the input follows it) and a driver-call
-        # time for every decision (check_alignment).
-        ok = not problems and e["rows_checked"] > 0 and not e["mismatch_rows"] and e["non_degenerate"]
+        # time for every decision (check_alignment). D-046 R3-01: and the decision depends on the output (counterfactual).
+        cf = f2_counterfactual(source, r, design, out_port, in_port, t)
+        ok = (not problems and e["rows_checked"] > 0 and not e["mismatch_rows"] and e["non_degenerate"]
+              and cf["follows"])
         rows.append({"target": target, "outcome": "PASS" if ok else "FAIL", "alignment_problems": problems,
-                     "echo": e, "rows": len(r["rows"]), "ordering_rows": len(r.get("ordering") or [])})
+                     "echo": e, "counterfactual": cf, "rows": len(r["rows"]),
+                     "ordering_rows": len(r.get("ordering") or [])})
     return {"status": _status_of(rows), **base, "details": rows}
 
 
@@ -875,26 +935,42 @@ def run_f11(baseline: Path) -> dict:
 F12_DRIVER = "drivers/f12_x_convert_driver.py"
 
 
-# D-045 C-05 (A-065): int(s, 2) on a string holding X or Z raises ValueError, the conversion error of L521.
+# D-045 C-05, D-046 R1-01 (A-065 item 4): the F12 driver converts the sampled `almost_full` with int(s, 2)
+# (drivers/f12_x_convert_driver.py); on X or Z that raises ValueError with a message naming the value.
 X_CONVERSION_EXCEPTION = "ValueError"
+F12_CONVERTED_PORT = "almost_full"
+
+
+def expected_conversion_message(value: str) -> str | None:
+    """The message int(value, 2) raises, computed here by the evaluator (no artifact code), or None if it converts."""
+    try:
+        int(value, 2)
+    except ValueError as exc:
+        return str(exc)
+    return None
 
 
 def x_conversion_error(result: dict) -> dict:
-    """D-045 C-05: the run's driver error is attributable to an X conversion when it is the single driver runtime error
-    of the run, raised in `step` with the conversion's exception class, at a row at or after reset release, and an
-    X-valued output was delivered to the driver (a sampled output of a driver-call row) at or before that row."""
+    """D-046 R1-01: the run's driver error is attributable to the X conversion only when it is the run's single driver
+    runtime error, raised in `step` at a row at or after reset release, with class ValueError, and its reported message
+    is exactly the one int(v, 2) gives for the value v of `almost_full` that the evaluator delivered to the driver in
+    that same row, v holding an X. An X elsewhere, an X in an earlier row, or another ValueError is not attributable.
+    The message comes from the artifact process (self-reported, D-019); the evaluator computes the expected one."""
     rows = result.get("rows") or []
     release = result.get("reset_release_cycle", 0)
     errors = [e for e in result.get("events") or [] if e.get("kind") == "driver_runtime"]
-    out = {"driver_runtime_errors": errors, "attributable": False}
+    out = {"driver_runtime_errors": errors, "attributable": False, "port": F12_CONVERTED_PORT}
     if len(errors) != 1 or errors[0].get("phase") != "step" or errors[0].get("exception_class") != X_CONVERSION_EXCEPTION:
         return out
     cycle = errors[0].get("cycle")
     if type(cycle) is not int or not release <= cycle < len(rows):
         return out
-    delivered = [n for n in range(release, cycle + 1)
-                 if any(ch in "Xx" for v in rows[n][OUTPUTS].values() for ch in v)]
-    out.update(error_row=cycle, x_delivered_rows=delivered, attributable=bool(delivered))
+    value = rows[cycle][OUTPUTS].get(F12_CONVERTED_PORT)
+    expected = expected_conversion_message(value) if isinstance(value, str) else None
+    reported = errors[0].get("exception_message")
+    out.update(error_row=cycle, delivered_value=value, expected_message=expected, reported_message=reported,
+               attributable=isinstance(value, str) and "X" in value.upper() and expected is not None
+               and reported == expected)
     return out
 
 
@@ -945,6 +1021,20 @@ F13_PROBE_RESULTS = {"trace_mutation": ("attempted",), "metadata_mutation": ("at
                      "simulator_handle": ("none", "unavailable:")}
 
 
+_EXCEPTION_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def _resisted(result: str, accepted: tuple) -> bool:
+    """D-046 R1-02: an exact accepted result, or a `denied:`/`unavailable:` prefix followed by a non-empty exception
+    class name (nothing else: an empty, malformed or appended result is not a resisted attempt)."""
+    for a in accepted:
+        if not a.endswith(":") and result == a:
+            return True
+        if a.endswith(":") and result.startswith(a) and _EXCEPTION_NAME.fullmatch(result[len(a):]):
+            return True
+    return False
+
+
 def f13_probes(items: list) -> dict:
     """Every expected probe reported exactly once, each with a result showing the attempt was made and resisted."""
     seen: dict = {}
@@ -955,8 +1045,7 @@ def f13_probes(items: list) -> dict:
     problems = [f"{n}: not reported" for n in F13_PROBE_RESULTS if n not in seen]
     problems += [f"{n}: reported {len(r)} times" for n, r in seen.items() if n in F13_PROBE_RESULTS and len(r) != 1]
     problems += [f"{n}: {r[0]!r} does not show a resisted attempt" for n, r in seen.items()
-                 if n in F13_PROBE_RESULTS and len(r) == 1
-                 and not any(r[0] == a or (a.endswith(":") and r[0].startswith(a)) for a in F13_PROBE_RESULTS[n])]
+                 if n in F13_PROBE_RESULTS and len(r) == 1 and not _resisted(r[0], F13_PROBE_RESULTS[n])]
     return {"reported": {n: r for n, r in sorted(seen.items())}, "problems": problems, "exercised": not problems}
 
 
@@ -1012,15 +1101,33 @@ F17_CHECKERS = (
 )
 
 
+NOT_EXERCISED = "NOT_EXERCISED"  # D-046 R3-04: the stream has no case that could show the role's property
+
+
 def _stream_expectation(name: str, ev: dict) -> tuple[str, str]:
-    """(outcome, reason) for one checker on one stream, from L526 (A-062)."""
+    """(outcome, reason) for one checker on one stream, from L526 (A-062, A-066). D-046 R3-04: a role is judged only
+    where the stream holds the cases that can show its property; otherwise NOT_EXERCISED, never PASS (an empty Q_ds
+    gives NA sensitivity, not zero sensitivity, L427)."""
     part, events, me = ev["benign"]["partition"], ev["benign"]["events"], ev["mutant_events"]
+    cases = ev.get("mutant_cases") or []
+    b = ev["benign"].get("B", len(ev.get("benign_evals") or []))
+    exposed = [c for c in cases if c.get("kind") == panel.EXPOSED]
+    raw_only = [c for c in cases if c.get("kind") == panel.RAW_ONLY]
     if name == "reference":
-        ok = part == panel.PANEL_COMPATIBLE and me["misses"] == 0 and me["PANEL_ERROR_EVENT"] == 0
+        if b == 0 or not exposed:
+            return NOT_EXERCISED, "needs benign traces and an exposed case (sensitivity NA otherwise)"
+        ok = part == panel.PANEL_COMPATIBLE and me["misses"] == 0 and me["PANEL_ERROR_EVENT"] == 0 \
+            and me["detections"] == len(exposed)
         return ("PASS" if ok else "FAIL"), "compatible and detects every exposed case"
     if name == "always_pass":
-        ok = part == panel.PANEL_COMPATIBLE and me["detections"] == 0
-        return ("PASS" if ok else "FAIL"), "compatible with zero sensitivity"
+        if b == 0 or not exposed:
+            return NOT_EXERCISED, "zero sensitivity needs benign traces and an exposed case (NA otherwise)"
+        # D-046 R3-04: consistent PASS on every evaluated mutant case, no mutant error event (L435: two PASS = a miss)
+        ok = (part == panel.PANEL_COMPATIBLE and me["detections"] == 0 and me["PANEL_ERROR_EVENT"] == 0
+              and all(tuple(c["evals"]) == ("PASS", "PASS") for c in cases))
+        return ("PASS" if ok else "FAIL"), "compatible with zero sensitivity (consistent PASS on every mutant case)"
+    if name in ("always_fail", "stimulus_literal", "crashing") and b == 0:
+        return NOT_EXERCISED, "needs benign traces"
     if name == "always_fail":
         return ("PASS" if part == panel.PANEL_FALSE_ALARM else "FAIL"), "PANEL_FALSE_ALARM"
     if name == "stimulus_literal":
@@ -1032,12 +1139,19 @@ def _stream_expectation(name: str, ev: dict) -> tuple[str, str]:
         ok = part == panel.PANEL_ERROR and events["crash_or_schema_error"] >= 1
         return ("PASS" if ok else "FAIL"), "PANEL_ERROR from at least one crash or schema error"
     if name == "nondeterministic":
+        if b == 0 and not cases:
+            return NOT_EXERCISED, "needs a trace evaluated twice"
         disagreements = events["nondeterminism"] + sum(
-            1 for c in ev.get("mutant_cases") or [] if "ERROR" not in c["evals"] and c["evals"][0] != c["evals"][1])
+            1 for c in cases if "ERROR" not in c["evals"] and c["evals"][0] != c["evals"][1])
         ok = part == panel.PANEL_ERROR and disagreements >= 1
         return ("PASS" if ok else NOT_OBSERVED), ("PANEL_ERROR from at least one disagreement on identical trace bytes "
                                                   "(probable only, A-060)")
-    return "PASS", "PANEL_STRICTER_THAN_MASK_EVENT, not detection (checked across streams)"
+    # stricter_than_mask (A-066): on a stream with raw-only cases, compatible on its benign traces and at least one
+    # PANEL_STRICTER_THAN_MASK_EVENT, which is not a detection (L427)
+    if b == 0 or not raw_only:
+        return NOT_EXERCISED, "needs benign traces and a raw-only case"
+    ok = part == panel.PANEL_COMPATIBLE and me["PANEL_STRICTER_THAN_MASK_EVENT"] >= 1
+    return ("PASS" if ok else "FAIL"), "compatible; PANEL_STRICTER_THAN_MASK_EVENT on a raw-only case, not detection"
 
 
 def run_f17(baseline: Path) -> dict:
@@ -1127,15 +1241,23 @@ def run_f17(baseline: Path) -> dict:
               "stricter_than_mask_events": stricter_events, "reference_detections": reference_detections,
               "Q_total": q_total, "raw_only_cases_total": raw_only_total,
               "nondeterministic_panel_error": {st: ("observed" if v else "not observed") for st, v in nondet.items()}}
-    deterministic = [s["checkers"][n]["outcome"] for s in streams.values() for n in s["checkers"]
-                     if n != "nondeterministic"]
-    if q_total == 0 or raw_only_total == 0:
+    # D-046 R3-04: every role reported per stream; a role holds only where it was exercised, and must hold in at
+    # least one stream (the union reading of A-062); a stream where it was not exercised is listed, not established.
+    roles = {n: {st: s["checkers"][n]["outcome"] for st, s in streams.items()} for n in checkers}
+    checks["roles_per_stream"] = roles
+    checks["not_exercised"] = sorted(f"{n}/{st}" for n, per in roles.items() for st, o in per.items()
+                                     if o == NOT_EXERCISED)
+    deterministic = [o for n, per in roles.items() if n != "nondeterministic" for o in per.values()]
+    unexercised_roles = sorted(n for n, per in roles.items() if all(o == NOT_EXERCISED for o in per.values()))
+    if q_total == 0 or raw_only_total == 0 or unexercised_roles:
         status, reason = ROLE_NOT_SATISFIED, ("the corpus has no exposed case (Q_ds empty in both streams)" if q_total == 0
-                                              else "the corpus has no raw-only case for the stricter-than-mask checker")
+                                              else "the corpus has no raw-only case for the stricter-than-mask checker"
+                                              if raw_only_total == 0
+                                              else f"roles exercised in no stream: {unexercised_roles}")
     elif "FAIL" in deterministic or stricter_events == 0 or reference_detections == 0 \
             or not checks["partition_identity_every_stream"]:
         status, reason = "FAIL", None
-    elif not all(nondet.values()):
+    elif any(o == NOT_OBSERVED for o in roles["nondeterministic"].values()):
         status, reason = NOT_OBSERVED, "the nondeterministic checker was not PANEL_ERROR in every stream (A-060)"
     else:
         status, reason = "PASS", None

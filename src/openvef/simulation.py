@@ -127,11 +127,14 @@ def compare_runs(rtl_rows: list, null_rows: list, observed_outputs: Iterable[str
     for i, (a, b) in enumerate(zip(rtl_rows, null_rows)):
         if raw_div is None and a[OUTPUTS] != b[OUTPUTS]:
             raw_div = i
-        if next_div is None and a[NEXT] != b[NEXT]:
-            next_div = i
+        # D-045/D-046 R3-02 (L166 "compare raw outputs before that row's next-input decision", L221): row i's outputs
+        # were sampled before row i's decision, so they are judged against the inputs consumed so far (decisions of
+        # rows < i) BEFORE row i's next-input divergence is recorded.
         same_inputs_so_far = next_div is None
         if masked_same_input is None and same_inputs_so_far and differs(a[OUTPUTS], b[OUTPUTS], b[OUTPUTS]):
             masked_same_input = i
+        if next_div is None and a[NEXT] != b[NEXT]:
+            next_div = i
     nondeterminism = paired_run_failure(raw_div, next_div)
     if nondeterminism is not None:
         return nondeterminism

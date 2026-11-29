@@ -261,7 +261,24 @@ def exc_name(exc) -> str:
 
 
 def raised(phase: str, exc) -> str:
-    return '{"raised":[' + _quote(phase) + "," + _quote(exc_name(exc)) + "]}"
+    return '{"raised":[' + _quote(phase) + "," + _quote(exc_name(exc)) + "," + _quote(exc_message(exc)) + "]}"
+
+
+_args = BaseException.__dict__["args"].__get__
+MESSAGE_LIMIT = 200
+
+
+def exc_message(exc) -> str:
+    """D-046 R1-01: the exception's message when its args are exactly one exact `str` (as for int(s, 2)); read through
+    BaseException's own descriptor and plain string slicing, so no artifact method (`__str__`, an `args` property) runs.
+    Anything else gives "". Self-reported: produced in the artifact process after artifact code ran (D-019)."""
+    try:
+        a = _args(exc)
+        if type(a) is tuple and tuple.__len__(a) == 1 and type(tuple.__getitem__(a, 0)) is str:
+            return str.__getitem__(tuple.__getitem__(a, 0), slice(0, MESSAGE_LIMIT))
+    except BaseException:
+        pass
+    return ""
 
 
 def code_parameters(code, defaults: bool) -> list | None:

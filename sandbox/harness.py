@@ -125,6 +125,28 @@ def task_checker(request: dict) -> dict:
     return classify_return(value)
 
 
+def task_replay_steps(request: dict) -> dict:
+    """D-046 R3-01 (F2): construct the driver with `seed` in a fresh artifact process and call `step` once per entry
+    of `steps` ([cycle_index, outputs] in order), returning each value as plain data. No simulator runs; the outputs are
+    the evaluator's (recorded, or recorded with one value changed), so the driver's state at each call is what the same
+    sequence of calls gives it. The decisions are the artifact's own return values, read through the worker protocol by
+    this harness process, in which no artifact code runs; the evaluator compares them. Stops at the first raise."""
+    values: list = []
+    with ArtifactProcess() as artifact:
+        rejected = construct(artifact, request["driver_source"], request["seed"])
+        if rejected is not None:
+            return rejected
+        for cycle_index, outputs in request["steps"]:
+            try:
+                value = artifact.step(cycle_index, dict(outputs))
+            except ArtifactFailed as exc:
+                return {"values": values, "raised": exc.exception_class, "message": exc.exception_message}
+            plain = (value == "COMPLETE" if isinstance(value, str) else
+                     isinstance(value, dict) and all(isinstance(k, str) and isinstance(v, str) for k, v in value.items()))
+            values.append(value if plain else {"non_plain_value": True})
+    return {"values": values}
+
+
 def task_simulate(request: dict) -> dict:
     """One driver run on one target (rtl or null) through Icarus + cocotb (sim.py)."""
     import sim
@@ -216,7 +238,7 @@ def task_icarus(request: dict) -> dict:
 
 
 TASKS = {"factory": task_factory, "checker": task_checker, "simulate": task_simulate, "export": task_export,
-         "interface": task_interface, "yosys": task_yosys, "icarus": task_icarus}
+         "interface": task_interface, "yosys": task_yosys, "icarus": task_icarus, "replay_steps": task_replay_steps}
 
 
 # D-041 (citing D-015): the EDA container (runner/eda-container.args, 1 GB) starts this harness with the fixed

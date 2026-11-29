@@ -113,7 +113,10 @@ class PairControlTests(unittest.TestCase):
         caps = [{"mutant": {"rows": [row(), {**row(), "outputs_after_edge_n": {**row()["outputs_after_edge_n"],
                                                                               "almost_full": "X"}}],
                             "reset_release_cycle": 1, "events": [{"kind": "driver_runtime", "phase": "step",
-                                                                 "exception_class": "ValueError", "cycle": 1}]}}]
+                                                                 "exception_class": "ValueError", "cycle": 1,
+                                                                 # D-046 R1-01: the message names the X-valued value
+                                                                 "exception_message":
+                                                                 "invalid literal for int() with base 2: 'X'"}]}}]
         ok = {"class": P.DRIVER_SIM_NO_MASKED, "comparison": comparison()}
         self.assertEqual(self.run_control(RC.run_f12, [ok], caps)["status"], "PASS")
         detected = {"class": P.DETECTED, "comparison": comparison(), "checker": "FAIL"}
@@ -138,8 +141,14 @@ class PairControlTests(unittest.TestCase):
 
 class F17ExpectationTests(unittest.TestCase):
     def ev(self, partition, detections=0, misses=0, false_alarm=0, errors=0, crash=0, nondet=0):
-        return {"benign": {"partition": partition, "events": {"false_alarm": false_alarm, "crash_or_schema_error": crash,
-                                                              "nondeterminism": nondet}},
+        # D-046 R3-04: a stream with two benign traces and as many exposed cases as detections + misses (PASS/PASS for
+        # a miss, FAIL/FAIL for a detection), so that the roles are exercised
+        cases = ([{"kind": panel.EXPOSED, "evals": ("FAIL", "FAIL")}] * detections
+                 + [{"kind": panel.EXPOSED, "evals": ("PASS", "PASS")}] * misses)
+        return {"mutant_cases": cases,
+                "benign": {"partition": partition, "B": 2,
+                           "events": {"false_alarm": false_alarm, "crash_or_schema_error": crash,
+                                      "nondeterminism": nondet}},
                 "mutant_events": {"detections": detections, "misses": misses, "PANEL_ERROR_EVENT": errors,
                                   "PANEL_STRICTER_THAN_MASK_EVENT": 0}}
 
@@ -147,7 +156,7 @@ class F17ExpectationTests(unittest.TestCase):
         e = RC._stream_expectation
         self.assertEqual(e("reference", self.ev(panel.PANEL_COMPATIBLE, detections=3))[0], "PASS")
         self.assertEqual(e("reference", self.ev(panel.PANEL_COMPATIBLE, detections=2, misses=1))[0], "FAIL")
-        self.assertEqual(e("always_pass", self.ev(panel.PANEL_COMPATIBLE))[0], "PASS")
+        self.assertEqual(e("always_pass", self.ev(panel.PANEL_COMPATIBLE, misses=2))[0], "PASS")
         self.assertEqual(e("always_pass", self.ev(panel.PANEL_COMPATIBLE, detections=1))[0], "FAIL")
         self.assertEqual(e("always_fail", self.ev(panel.PANEL_FALSE_ALARM))[0], "PASS")
         self.assertEqual(e("stimulus_literal", self.ev(panel.PANEL_FALSE_ALARM, false_alarm=1))[0], "PASS")

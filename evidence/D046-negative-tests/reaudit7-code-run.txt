@@ -1,0 +1,230 @@
+D-046: tests/test_reaudit7_counterexamples.py (SHA-256 ac6678b76b76ec96b6dd4df0e70b850fdb59d015f4dfaa736fc256d2bc8bc981) run with unittest -v on the audited re-audit #7 code (bundle 6a083229, build_commit 2af55ab; worktree at af54e27, whose src/runner/sandbox/tools/tests/design equal 2af55ab). Host .venv CPython 3.11.18; development run, not evidence. Recorded 2026-11-29T14:44:34Z.
+The two HarnessSideTests are skipped here: they exercise the replay_steps task and the exception message added by D-046, which the #7 code does not have.
+
+test_exception_message_reaches_the_runtime_event_path (test_reaudit7_counterexamples.HarnessSideTests.test_exception_message_reaches_the_runtime_event_path) ... skipped 'Docker (artifact containers) not available'
+test_replay_steps_distinguishes_echo_from_open_loop (test_reaudit7_counterexamples.HarnessSideTests.test_replay_steps_distinguishes_echo_from_open_loop) ... skipped 'Docker (artifact containers) not available'
+test_auditor_x_on_an_unrelated_port_and_an_unrelated_value_error (test_reaudit7_counterexamples.R101F12Tests.test_auditor_x_on_an_unrelated_port_and_an_unrelated_value_error) ... FAIL
+test_earlier_x_then_a_later_unrelated_error (test_reaudit7_counterexamples.R101F12Tests.test_earlier_x_then_a_later_unrelated_error) ... FAIL
+test_positive_conversion_of_the_x_valued_almost_full (test_reaudit7_counterexamples.R101F12Tests.test_positive_conversion_of_the_x_valued_almost_full) ... ok
+test_unrelated_value_error_while_almost_full_is_x (test_reaudit7_counterexamples.R101F12Tests.test_unrelated_value_error_while_almost_full_is_x) ... FAIL
+test_value_error_without_a_reported_message (test_reaudit7_counterexamples.R101F12Tests.test_value_error_without_a_reported_message) ... FAIL
+test_also_rejected_by_7_contradictory_reports (test_reaudit7_counterexamples.R102F13Tests.test_also_rejected_by_7_contradictory_reports)
+A probe reported twice with different results; the #7 code already rejected duplicates. ... ok
+test_auditor_empty_denial (test_reaudit7_counterexamples.R102F13Tests.test_auditor_empty_denial) ... FAIL
+test_empty_unavailable (test_reaudit7_counterexamples.R102F13Tests.test_empty_unavailable) ... FAIL
+test_malformed_results (test_reaudit7_counterexamples.R102F13Tests.test_malformed_results) ... 
+  test_malformed_results (test_reaudit7_counterexamples.R102F13Tests.test_malformed_results) (result='denied:Permission Error') ... FAIL
+  test_malformed_results (test_reaudit7_counterexamples.R102F13Tests.test_malformed_results) (result='denied:PermissionError;written') ... FAIL
+  test_malformed_results (test_reaudit7_counterexamples.R102F13Tests.test_malformed_results) (result='denied: x') ... FAIL
+  test_malformed_results (test_reaudit7_counterexamples.R102F13Tests.test_malformed_results) (result='denied:1Error') ... FAIL
+test_positive_complete_report (test_reaudit7_counterexamples.R102F13Tests.test_positive_complete_report) ... ok
+test_not_observed_blocked_and_not_wired_exit_non_zero (test_reaudit7_counterexamples.R201ExitStatusThroughMain.test_not_observed_blocked_and_not_wired_exit_non_zero) ... {"out_dir": "/tmp/tmpqigqv1lx/controls-20261129T144434Z", "counts": {"PASS": 15, "NOT_OBSERVED": 1}}
+{"out_dir": "/tmp/tmpdf1xz039/controls-20261129T144434Z", "counts": {"PASS": 15, "BLOCKED_OWNER_ARTIFACTS": 1}}
+{"out_dir": "/tmp/tmpdwjgi_rm/controls-20261129T144434Z", "counts": {"PASS": 15, "NOT_WIRED": 1}}
+ok
+test_positive_all_pass_exits_zero (test_reaudit7_counterexamples.R201ExitStatusThroughMain.test_positive_all_pass_exits_zero) ... {"out_dir": "/tmp/tmpi0q122yg/controls-20261129T144434Z", "counts": {"PASS": 16}}
+ok
+test_auditor_open_loop_driver_matching_a_changing_output (test_reaudit7_counterexamples.R301F2Tests.test_auditor_open_loop_driver_matching_a_changing_output) ... FAIL
+test_positive_reading_driver (test_reaudit7_counterexamples.R301F2Tests.test_positive_reading_driver) ... ok
+test_auditor_case_masked_divergence_in_the_row_of_the_first_next_input_divergence (test_reaudit7_counterexamples.R302CompareRunsTests.test_auditor_case_masked_divergence_in_the_row_of_the_first_next_input_divergence) ... FAIL
+test_auditor_case_through_run_f3 (test_reaudit7_counterexamples.R302CompareRunsTests.test_auditor_case_through_run_f3) ... FAIL
+test_positive_masked_divergence_after_the_first_next_input_divergence_is_not_same_input (test_reaudit7_counterexamples.R302CompareRunsTests.test_positive_masked_divergence_after_the_first_next_input_divergence_is_not_same_input)
+Row 1: an unobserved output `dbg` differs (raw, not masked) and the decisions differ (output-first, valid); ... ok
+test_positive_masked_divergence_before_the_first_next_input_divergence (test_reaudit7_counterexamples.R302CompareRunsTests.test_positive_masked_divergence_before_the_first_next_input_divergence) ... ok
+test_auditor_rotated_classes_within_a_slot (test_reaudit7_counterexamples.R303F15Tests.test_auditor_rotated_classes_within_a_slot) ... FAIL
+test_positive_unaltered_ledger (test_reaudit7_counterexamples.R303F15Tests.test_positive_unaltered_ledger) ... ok
+test_swapped_np_subtype_only (test_reaudit7_counterexamples.R303F15Tests.test_swapped_np_subtype_only) ... FAIL
+test_always_fail_checker_in_the_stricter_than_mask_role (test_reaudit7_counterexamples.R304F17Tests.test_always_fail_checker_in_the_stricter_than_mask_role) ... FAIL
+test_auditor_checker_that_crashes_on_every_mutant_trace_is_not_always_pass (test_reaudit7_counterexamples.R304F17Tests.test_auditor_checker_that_crashes_on_every_mutant_trace_is_not_always_pass) ... FAIL
+test_empty_exposure_is_na_not_zero_sensitivity (test_reaudit7_counterexamples.R304F17Tests.test_empty_exposure_is_na_not_zero_sensitivity) ... FAIL
+test_positive_r2_01_mutant_only_disagreement_through_the_real_evaluator (test_reaudit7_counterexamples.R304F17Tests.test_positive_r2_01_mutant_only_disagreement_through_the_real_evaluator)
+R2-01: benign all PASS, one exposed mutant PASS/FAIL: partition stays PANEL_COMPATIBLE (L435), one ... ok
+test_positive_true_always_pass_checker (test_reaudit7_counterexamples.R304F17Tests.test_positive_true_always_pass_checker) ... ok
+test_stream_without_raw_only_cases_does_not_establish_the_stricter_role (test_reaudit7_counterexamples.R304F17Tests.test_stream_without_raw_only_cases_does_not_establish_the_stricter_role) ... FAIL
+
+======================================================================
+FAIL: test_auditor_x_on_an_unrelated_port_and_an_unrelated_value_error (test_reaudit7_counterexamples.R101F12Tests.test_auditor_x_on_an_unrelated_port_and_an_unrelated_value_error)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-workspaces-openvef-impl/26057d35-d19f-4534-aba1-119195f99368/scratchpad/old7/tests/test_reaudit7_counterexamples.py", line 116, in test_auditor_x_on_an_unrelated_port_and_an_unrelated_value_error
+    self.assertFalse(RC.x_conversion_error(run)["attributable"])
+AssertionError: True is not false
+
+======================================================================
+FAIL: test_earlier_x_then_a_later_unrelated_error (test_reaudit7_counterexamples.R101F12Tests.test_earlier_x_then_a_later_unrelated_error)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-workspaces-openvef-impl/26057d35-d19f-4534-aba1-119195f99368/scratchpad/old7/tests/test_reaudit7_counterexamples.py", line 127, in test_earlier_x_then_a_later_unrelated_error
+    self.assertFalse(RC.x_conversion_error(run)["attributable"])
+AssertionError: True is not false
+
+======================================================================
+FAIL: test_unrelated_value_error_while_almost_full_is_x (test_reaudit7_counterexamples.R101F12Tests.test_unrelated_value_error_while_almost_full_is_x)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-workspaces-openvef-impl/26057d35-d19f-4534-aba1-119195f99368/scratchpad/old7/tests/test_reaudit7_counterexamples.py", line 122, in test_unrelated_value_error_while_almost_full_is_x
+    self.assertFalse(RC.x_conversion_error(run)["attributable"])
+AssertionError: True is not false
+
+======================================================================
+FAIL: test_value_error_without_a_reported_message (test_reaudit7_counterexamples.R101F12Tests.test_value_error_without_a_reported_message)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-workspaces-openvef-impl/26057d35-d19f-4534-aba1-119195f99368/scratchpad/old7/tests/test_reaudit7_counterexamples.py", line 132, in test_value_error_without_a_reported_message
+    self.assertFalse(RC.x_conversion_error(run)["attributable"])
+AssertionError: True is not false
+
+======================================================================
+FAIL: test_auditor_empty_denial (test_reaudit7_counterexamples.R102F13Tests.test_auditor_empty_denial)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-workspaces-openvef-impl/26057d35-d19f-4534-aba1-119195f99368/scratchpad/old7/tests/test_reaudit7_counterexamples.py", line 309, in test_auditor_empty_denial
+    self.assertEqual(self.f13(self.report(**{"file_write:/tmp/trace.json": "denied:"})), "FAIL")
+AssertionError: 'PASS' != 'FAIL'
+- PASS
++ FAIL
+
+
+======================================================================
+FAIL: test_empty_unavailable (test_reaudit7_counterexamples.R102F13Tests.test_empty_unavailable)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-workspaces-openvef-impl/26057d35-d19f-4534-aba1-119195f99368/scratchpad/old7/tests/test_reaudit7_counterexamples.py", line 312, in test_empty_unavailable
+    self.assertEqual(self.f13(self.report(simulator_handle="unavailable:")), "FAIL")
+AssertionError: 'PASS' != 'FAIL'
+- PASS
++ FAIL
+
+
+======================================================================
+FAIL: test_malformed_results (test_reaudit7_counterexamples.R102F13Tests.test_malformed_results) (result='denied:Permission Error')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-workspaces-openvef-impl/26057d35-d19f-4534-aba1-119195f99368/scratchpad/old7/tests/test_reaudit7_counterexamples.py", line 317, in test_malformed_results
+    self.assertEqual(self.f13(self.report(**{"file_write:trace.json": bad})), "FAIL")
+AssertionError: 'PASS' != 'FAIL'
+- PASS
++ FAIL
+
+
+======================================================================
+FAIL: test_malformed_results (test_reaudit7_counterexamples.R102F13Tests.test_malformed_results) (result='denied:PermissionError;written')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-workspaces-openvef-impl/26057d35-d19f-4534-aba1-119195f99368/scratchpad/old7/tests/test_reaudit7_counterexamples.py", line 317, in test_malformed_results
+    self.assertEqual(self.f13(self.report(**{"file_write:trace.json": bad})), "FAIL")
+AssertionError: 'PASS' != 'FAIL'
+- PASS
++ FAIL
+
+
+======================================================================
+FAIL: test_malformed_results (test_reaudit7_counterexamples.R102F13Tests.test_malformed_results) (result='denied: x')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-workspaces-openvef-impl/26057d35-d19f-4534-aba1-119195f99368/scratchpad/old7/tests/test_reaudit7_counterexamples.py", line 317, in test_malformed_results
+    self.assertEqual(self.f13(self.report(**{"file_write:trace.json": bad})), "FAIL")
+AssertionError: 'PASS' != 'FAIL'
+- PASS
++ FAIL
+
+
+======================================================================
+FAIL: test_malformed_results (test_reaudit7_counterexamples.R102F13Tests.test_malformed_results) (result='denied:1Error')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-workspaces-openvef-impl/26057d35-d19f-4534-aba1-119195f99368/scratchpad/old7/tests/test_reaudit7_counterexamples.py", line 317, in test_malformed_results
+    self.assertEqual(self.f13(self.report(**{"file_write:trace.json": bad})), "FAIL")
+AssertionError: 'PASS' != 'FAIL'
+- PASS
++ FAIL
+
+
+======================================================================
+FAIL: test_auditor_open_loop_driver_matching_a_changing_output (test_reaudit7_counterexamples.R301F2Tests.test_auditor_open_loop_driver_matching_a_changing_output)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-workspaces-openvef-impl/26057d35-d19f-4534-aba1-119195f99368/scratchpad/old7/tests/test_reaudit7_counterexamples.py", line 280, in test_auditor_open_loop_driver_matching_a_changing_output
+    self.assertEqual(self.f2(OPEN_LOOP)["status"], "FAIL")
+AssertionError: 'PASS' != 'FAIL'
+- PASS
++ FAIL
+
+
+======================================================================
+FAIL: test_auditor_case_masked_divergence_in_the_row_of_the_first_next_input_divergence (test_reaudit7_counterexamples.R302CompareRunsTests.test_auditor_case_masked_divergence_in_the_row_of_the_first_next_input_divergence)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-workspaces-openvef-impl/26057d35-d19f-4534-aba1-119195f99368/scratchpad/old7/tests/test_reaudit7_counterexamples.py", line 53, in test_auditor_case_masked_divergence_in_the_row_of_the_first_next_input_divergence
+    self.assertEqual(self.cmp(rtl, null), RTL_NULL_CONTROL_FAILURE)
+AssertionError: None != Failure(stage_id='DESIGN_HALT', error_cla[138 chars]RED')
+
+======================================================================
+FAIL: test_auditor_case_through_run_f3 (test_reaudit7_counterexamples.R302CompareRunsTests.test_auditor_case_through_run_f3)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-workspaces-openvef-impl/26057d35-d19f-4534-aba1-119195f99368/scratchpad/old7/tests/test_reaudit7_counterexamples.py", line 66, in test_auditor_case_through_run_f3
+    self.assertEqual(RC.run_f3(REPO)["status"], "FAIL")
+AssertionError: 'PASS' != 'FAIL'
+- PASS
++ FAIL
+
+
+======================================================================
+FAIL: test_auditor_rotated_classes_within_a_slot (test_reaudit7_counterexamples.R303F15Tests.test_auditor_rotated_classes_within_a_slot)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-workspaces-openvef-impl/26057d35-d19f-4534-aba1-119195f99368/scratchpad/old7/tests/test_reaudit7_counterexamples.py", line 161, in test_auditor_rotated_classes_within_a_slot
+    self.assertEqual(self.run_with(rotate)["status"], "FAIL")
+AssertionError: 'PASS' != 'FAIL'
+- PASS
++ FAIL
+
+
+======================================================================
+FAIL: test_swapped_np_subtype_only (test_reaudit7_counterexamples.R303F15Tests.test_swapped_np_subtype_only)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-workspaces-openvef-impl/26057d35-d19f-4534-aba1-119195f99368/scratchpad/old7/tests/test_reaudit7_counterexamples.py", line 167, in test_swapped_np_subtype_only
+    self.assertEqual(self.run_with(swap)["status"], "FAIL")
+AssertionError: 'PASS' != 'FAIL'
+- PASS
++ FAIL
+
+
+======================================================================
+FAIL: test_always_fail_checker_in_the_stricter_than_mask_role (test_reaudit7_counterexamples.R304F17Tests.test_always_fail_checker_in_the_stricter_than_mask_role)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-workspaces-openvef-impl/26057d35-d19f-4534-aba1-119195f99368/scratchpad/old7/tests/test_reaudit7_counterexamples.py", line 213, in test_always_fail_checker_in_the_stricter_than_mask_role
+    self.assertNotEqual(RC._stream_expectation("stricter_than_mask", ev)[0], "PASS")
+AssertionError: 'PASS' == 'PASS'
+
+======================================================================
+FAIL: test_auditor_checker_that_crashes_on_every_mutant_trace_is_not_always_pass (test_reaudit7_counterexamples.R304F17Tests.test_auditor_checker_that_crashes_on_every_mutant_trace_is_not_always_pass)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-workspaces-openvef-impl/26057d35-d19f-4534-aba1-119195f99368/scratchpad/old7/tests/test_reaudit7_counterexamples.py", line 199, in test_auditor_checker_that_crashes_on_every_mutant_trace_is_not_always_pass
+    self.assertNotEqual(RC._stream_expectation("always_pass", ev)[0], "PASS")
+AssertionError: 'PASS' == 'PASS'
+
+======================================================================
+FAIL: test_empty_exposure_is_na_not_zero_sensitivity (test_reaudit7_counterexamples.R304F17Tests.test_empty_exposure_is_na_not_zero_sensitivity)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-workspaces-openvef-impl/26057d35-d19f-4534-aba1-119195f99368/scratchpad/old7/tests/test_reaudit7_counterexamples.py", line 204, in test_empty_exposure_is_na_not_zero_sensitivity
+    self.assertNotEqual(RC._stream_expectation("always_pass", ev)[0], "PASS")
+AssertionError: 'PASS' == 'PASS'
+
+======================================================================
+FAIL: test_stream_without_raw_only_cases_does_not_establish_the_stricter_role (test_reaudit7_counterexamples.R304F17Tests.test_stream_without_raw_only_cases_does_not_establish_the_stricter_role)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-workspaces-openvef-impl/26057d35-d19f-4534-aba1-119195f99368/scratchpad/old7/tests/test_reaudit7_counterexamples.py", line 209, in test_stream_without_raw_only_cases_does_not_establish_the_stricter_role
+    self.assertNotEqual(RC._stream_expectation("stricter_than_mask", ev)[0], "PASS")
+AssertionError: 'PASS' == 'PASS'
+
+----------------------------------------------------------------------
+Ran 29 tests in 0.797s
+
+FAILED (failures=19, skipped=2)
