@@ -2951,6 +2951,8 @@ real code. Existing tests updated to the new interfaces: `test_reaudit7_countere
 `replays`; F12 tests give a test-local driver), `test_reaudit6_counterexamples.py` (same), `test_controls_wired.py`
 (F10/F12 counterfactuals held satisfied there; F17 stream with a raw-only case).
 
+**Re-audit #9 bundle (D-047, last item).** `docs/AUDIT-BRIEF-9.md` (D-044 stopping rule unchanged, section 0); bundle `dist/openvef-audit-bundle.zip` SHA-256 `251633484cf8058c8afb992faaaf6764efb7522a417f0ff7eaa5fbb909d63eb2`, 663 files, `build_commit` `469b761`, clean tree, rebuilt byte-identically from a separate worktree; release `audit9-25163348` (https://github.com/krishika08/openvef-impl/releases/tag/audit9-25163348), asset digest equal. The audit itself has not been performed.
+
 ## A-067 — Counterfactual replays and F17 obligations (DECIDED BY CLAUDE — owner review pending)
 
 Supersedes A-065 items 1 and 4 and A-066 items 2 and 4. Chosen by Claude under the standing delegation, from the pack
