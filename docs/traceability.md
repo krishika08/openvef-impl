@@ -172,7 +172,7 @@ pinned interpreter. Earlier runs used the host interpreter and are development r
 
 Related documents:
 - [pack-defects.md](pack-defects.md): pack inconsistencies and under-specifications
-  (PD-01 to PD-24) for a corrected release.
+  (PD-01 to PD-26) for a corrected release.
 - [fifo-owner-checklist.md](fifo-owner-checklist.md): FIFO items the owners must write or
   freeze (requirements only).
 - [OWNER-FREEZE-PACKAGE.md](OWNER-FREEZE-PACKAGE.md): hashed signing checklist for the owners and

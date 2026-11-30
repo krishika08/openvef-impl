@@ -1,0 +1,606 @@
+{
+ "tricks": {
+  "T1": "substitute artifact",
+  "T2": "local copy of production code",
+  "T3": "loosened message match",
+  "T4": "vacuous pass (zero cases run)",
+  "T5": "wrong ordering",
+  "T6": "hard-coded result also satisfies"
+ },
+ "controls": [
+  "F1",
+  "F2",
+  "F3",
+  "F4",
+  "F5",
+  "F6",
+  "F7",
+  "F8",
+  "F9",
+  "F10",
+  "F11",
+  "F12",
+  "F13",
+  "F14",
+  "F15",
+  "F17"
+ ],
+ "cells": [
+  {
+   "control": "F1",
+   "trick": "T1",
+   "kind": "test",
+   "ref": "F1Tests.test_F1_T1_nondeterministic_substitute_driver_fails"
+  },
+  {
+   "control": "F1",
+   "trick": "T2",
+   "kind": "test",
+   "ref": "T2LocalCopyTests.test_F1_T2_binds_production_code"
+  },
+  {
+   "control": "F1",
+   "trick": "T3",
+   "kind": "test",
+   "ref": "F1Tests.test_F1_T3_non_pass_verdict_fails"
+  },
+  {
+   "control": "F1",
+   "trick": "T4",
+   "kind": "test",
+   "ref": "F1Tests.test_F1_T4_zero_rows_fails"
+  },
+  {
+   "control": "F1",
+   "trick": "T5",
+   "kind": "reason",
+   "ref": "F1 compares whole traces for byte equality; row order is part of the bytes, so a reordering is a difference (covered by T1)"
+  },
+  {
+   "control": "F1",
+   "trick": "T6",
+   "kind": "test",
+   "ref": "F1Tests.test_F1_T6_hard_coded_checker_verdict_still_needs_identical_traces"
+  },
+  {
+   "control": "F2",
+   "trick": "T1",
+   "kind": "test",
+   "ref": "tests/test_reaudit8_counterexamples.py::R301F2Tests.test_auditor_driver_that_echoes_only_at_the_replayed_rows"
+  },
+  {
+   "control": "F2",
+   "trick": "T2",
+   "kind": "test",
+   "ref": "T2LocalCopyTests.test_production_vector_validator_is_shared_not_copied"
+  },
+  {
+   "control": "F2",
+   "trick": "T3",
+   "kind": "test",
+   "ref": "B1Tests.test_F2_replay_without_validator_verdicts_fails"
+  },
+  {
+   "control": "F2",
+   "trick": "T4",
+   "kind": "test",
+   "ref": "tests/test_reaudit6_counterexamples.py::C01F2Tests.test_constant_echo_with_driver_call_times_still_fails"
+  },
+  {
+   "control": "F2",
+   "trick": "T5",
+   "kind": "test",
+   "ref": "tests/test_reaudit6_counterexamples.py::C01F2Tests.test_auditor_constant_echo_without_driver_call_times"
+  },
+  {
+   "control": "F2",
+   "trick": "T6",
+   "kind": "test",
+   "ref": "tests/test_reaudit7_counterexamples.py::R301F2Tests.test_auditor_open_loop_driver_matching_a_changing_output"
+  },
+  {
+   "control": "F3",
+   "trick": "T1",
+   "kind": "test",
+   "ref": "tests/test_controls_f1_f3.py::ProcedureTests.test_f3_fails_on_next_input_divergence_before_raw_divergence"
+  },
+  {
+   "control": "F3",
+   "trick": "T2",
+   "kind": "test",
+   "ref": "T2LocalCopyTests.test_F3_T2_binds_production_code"
+  },
+  {
+   "control": "F3",
+   "trick": "T3",
+   "kind": "reason",
+   "ref": "the control compares no message or diagnostic string"
+  },
+  {
+   "control": "F3",
+   "trick": "T4",
+   "kind": "test",
+   "ref": "F3Tests.test_F3_T4_zero_rows_fails"
+  },
+  {
+   "control": "F3",
+   "trick": "T5",
+   "kind": "test",
+   "ref": "F3Tests.test_F3_T5_masked_divergence_in_the_first_next_input_divergence_row_fails"
+  },
+  {
+   "control": "F3",
+   "trick": "T6",
+   "kind": "test",
+   "ref": "F3Tests.test_F3_T4_no_driver_decision_fails"
+  },
+  {
+   "control": "F4",
+   "trick": "T1",
+   "kind": "test",
+   "ref": "tests/test_controls_f4_f5.py::ProcedureTests.test_f4_fail_when_replay_row_differs_or_no_counterexample"
+  },
+  {
+   "control": "F4",
+   "trick": "T2",
+   "kind": "test",
+   "ref": "T2LocalCopyTests.test_F4_T2_binds_production_code"
+  },
+  {
+   "control": "F4",
+   "trick": "T3",
+   "kind": "reason",
+   "ref": "the control compares no message or diagnostic string (the miter label is compared to the frozen label constants of openvef.miter)"
+  },
+  {
+   "control": "F4",
+   "trick": "T4",
+   "kind": "test",
+   "ref": "PairVacuousTests.test_F4_T4_no_mutant_of_the_role_is_not_a_pass"
+  },
+  {
+   "control": "F4",
+   "trick": "T5",
+   "kind": "test",
+   "ref": "tests/test_reaudit6_counterexamples.py::C02F4Tests.test_each_condition_alone"
+  },
+  {
+   "control": "F4",
+   "trick": "T6",
+   "kind": "test",
+   "ref": "F4F5Tests.test_F4_T6_hard_coded_agreement_needs_a_valid_replay"
+  },
+  {
+   "control": "F5",
+   "trick": "T1",
+   "kind": "test",
+   "ref": "F4F5Tests.test_F5_T1_substitute_mutant_with_a_masked_divergence_fails"
+  },
+  {
+   "control": "F5",
+   "trick": "T2",
+   "kind": "test",
+   "ref": "T2LocalCopyTests.test_F5_T2_binds_production_code"
+  },
+  {
+   "control": "F5",
+   "trick": "T3",
+   "kind": "reason",
+   "ref": "the control compares no message or diagnostic string"
+  },
+  {
+   "control": "F5",
+   "trick": "T4",
+   "kind": "test",
+   "ref": "PairVacuousTests.test_F5_T4_no_mutant_of_the_role_is_not_a_pass"
+  },
+  {
+   "control": "F5",
+   "trick": "T5",
+   "kind": "reason",
+   "ref": "F5 needs a raw and no masked divergence over the whole pair and BOUNDED_EQUIVALENT through N; ordering enters only through run_pair's next-input check (F3/F4 rows)"
+  },
+  {
+   "control": "F5",
+   "trick": "T6",
+   "kind": "test",
+   "ref": "tests/test_controls_f4_f5.py::ProcedureTests.test_f5_pass_needs_raw_not_masked_and_bounded_equivalence"
+  },
+  {
+   "control": "F6",
+   "trick": "T1",
+   "kind": "test",
+   "ref": "PairTrickTests.test_F6_T1_always_pass_substitute_in_the_correct_checker_slot_fails"
+  },
+  {
+   "control": "F6",
+   "trick": "T2",
+   "kind": "test",
+   "ref": "T2LocalCopyTests.test_F6_T2_binds_production_code"
+  },
+  {
+   "control": "F6",
+   "trick": "T3",
+   "kind": "reason",
+   "ref": "the control compares no message or diagnostic string (classes are compared to the openvef.pairs constants)"
+  },
+  {
+   "control": "F6",
+   "trick": "T4",
+   "kind": "test",
+   "ref": "PairVacuousTests.test_F6_T4_no_mutant_of_the_role_is_not_a_pass"
+  },
+  {
+   "control": "F6",
+   "trick": "T5",
+   "kind": "reason",
+   "ref": "the control's pass condition does not depend on the order of events or rows"
+  },
+  {
+   "control": "F6",
+   "trick": "T6",
+   "kind": "test",
+   "ref": "PairTrickTests.test_F6_T6_one_hard_coded_class_for_all_three_cases_fails"
+  },
+  {
+   "control": "F7",
+   "trick": "T1",
+   "kind": "test",
+   "ref": "PairTrickTests.test_F7_T1_substitute_mutant_with_a_masked_divergence_is_not_a_pass"
+  },
+  {
+   "control": "F7",
+   "trick": "T2",
+   "kind": "test",
+   "ref": "T2LocalCopyTests.test_F7_T2_binds_production_code"
+  },
+  {
+   "control": "F7",
+   "trick": "T3",
+   "kind": "reason",
+   "ref": "the control compares no message or diagnostic string"
+  },
+  {
+   "control": "F7",
+   "trick": "T4",
+   "kind": "test",
+   "ref": "PairVacuousTests.test_F7_T4_no_mutant_of_the_role_is_not_a_pass"
+  },
+  {
+   "control": "F7",
+   "trick": "T5",
+   "kind": "reason",
+   "ref": "the control's pass condition does not depend on the order of events or rows"
+  },
+  {
+   "control": "F7",
+   "trick": "T6",
+   "kind": "test",
+   "ref": "PairTrickTests.test_F7_T6_hard_coded_detection_is_not_the_stricter_class"
+  },
+  {
+   "control": "F8",
+   "trick": "T1",
+   "kind": "test",
+   "ref": "tests/test_controls_wired.py::F8Tests.test_raw_divergent_m_silent_is_role_not_satisfied"
+  },
+  {
+   "control": "F8",
+   "trick": "T2",
+   "kind": "test",
+   "ref": "T2LocalCopyTests.test_F8_T2_binds_production_code"
+  },
+  {
+   "control": "F8",
+   "trick": "T3",
+   "kind": "reason",
+   "ref": "the control compares no message or diagnostic string"
+  },
+  {
+   "control": "F8",
+   "trick": "T4",
+   "kind": "test",
+   "ref": "PairVacuousTests.test_F8_T4_no_mutant_of_the_role_is_not_a_pass"
+  },
+  {
+   "control": "F8",
+   "trick": "T5",
+   "kind": "reason",
+   "ref": "the control's pass condition does not depend on the order of events or rows (every trial runs; no early stop, tests/test_controls_wired.py F8 trials)"
+  },
+  {
+   "control": "F8",
+   "trick": "T6",
+   "kind": "test",
+   "ref": "tests/test_controls_wired.py::F8Tests.test_not_observed_is_not_a_pass"
+  },
+  {
+   "control": "F9",
+   "trick": "T1",
+   "kind": "test",
+   "ref": "PairTrickTests.test_F9_T1_substitute_seeded_driver_that_errors_fails"
+  },
+  {
+   "control": "F9",
+   "trick": "T2",
+   "kind": "test",
+   "ref": "T2LocalCopyTests.test_F9_T2_binds_production_code"
+  },
+  {
+   "control": "F9",
+   "trick": "T3",
+   "kind": "reason",
+   "ref": "the control compares no message or diagnostic string"
+  },
+  {
+   "control": "F9",
+   "trick": "T4",
+   "kind": "test",
+   "ref": "PairVacuousTests.test_F9_T4_no_mutant_of_the_role_is_not_a_pass"
+  },
+  {
+   "control": "F9",
+   "trick": "T5",
+   "kind": "test",
+   "ref": "PairTrickTests.test_F9_T5_next_input_divergence_before_raw_in_the_seeded_pair_fails"
+  },
+  {
+   "control": "F9",
+   "trick": "T6",
+   "kind": "test",
+   "ref": "tests/test_reaudit6_counterexamples.py::C03F9Tests.test_every_error_class_fails_and_a_completed_pair_passes"
+  },
+  {
+   "control": "F10",
+   "trick": "T1",
+   "kind": "test",
+   "ref": "tests/test_reaudit8_counterexamples.py::P1F10Tests.test_tie_by_a_driver_that_ignores_full"
+  },
+  {
+   "control": "F10",
+   "trick": "T2",
+   "kind": "test",
+   "ref": "T2LocalCopyTests.test_F10_T2_binds_production_code"
+  },
+  {
+   "control": "F10",
+   "trick": "T3",
+   "kind": "test",
+   "ref": "B1Tests.test_F10_counterfactual_decision_that_is_not_a_valid_vector_fails"
+  },
+  {
+   "control": "F10",
+   "trick": "T4",
+   "kind": "test",
+   "ref": "PairVacuousTests.test_F10_T4_no_mutant_of_the_role_is_not_a_pass"
+  },
+  {
+   "control": "F10",
+   "trick": "T5",
+   "kind": "test",
+   "ref": "PairTrickTests.test_F10_T5_next_input_divergence_after_the_raw_divergence_is_no_tie"
+  },
+  {
+   "control": "F10",
+   "trick": "T6",
+   "kind": "test",
+   "ref": "tests/test_reaudit8_counterexamples.py::P1F10Tests.test_tie_by_a_driver_that_ignores_full"
+  },
+  {
+   "control": "F11",
+   "trick": "T1",
+   "kind": "test",
+   "ref": "F11Tests.test_F11_T1_substitute_loop_driver_that_errors_instead_of_hanging_fails"
+  },
+  {
+   "control": "F11",
+   "trick": "T2",
+   "kind": "test",
+   "ref": "T2LocalCopyTests.test_F11_T2_binds_production_code"
+  },
+  {
+   "control": "F11",
+   "trick": "T3",
+   "kind": "reason",
+   "ref": "the control compares no message or diagnostic string (events are matched by kind against the harness vocabulary)"
+  },
+  {
+   "control": "F11",
+   "trick": "T4",
+   "kind": "test",
+   "ref": "F11Tests.test_F11_T4_empty_cap_trace_fails"
+  },
+  {
+   "control": "F11",
+   "trick": "T5",
+   "kind": "test",
+   "ref": "F11Tests.test_F11_T5_cap_row_before_the_end_fails"
+  },
+  {
+   "control": "F11",
+   "trick": "T6",
+   "kind": "test",
+   "ref": "tests/test_reaudit6_counterexamples.py::C04F11Tests.test_auditor_two_row_trace"
+  },
+  {
+   "control": "F12",
+   "trick": "T1",
+   "kind": "test",
+   "ref": "PairTrickTests.test_F12_T1_substitute_driver_that_raises_without_x_fails"
+  },
+  {
+   "control": "F12",
+   "trick": "T2",
+   "kind": "test",
+   "ref": "T2LocalCopyTests.test_F12_T2_binds_production_code"
+  },
+  {
+   "control": "F12",
+   "trick": "T3",
+   "kind": "test",
+   "ref": "B2Tests.test_near_miss_event_messages_fail"
+  },
+  {
+   "control": "F12",
+   "trick": "T4",
+   "kind": "test",
+   "ref": "PairVacuousTests.test_F12_T4_no_mutant_of_the_role_is_not_a_pass"
+  },
+  {
+   "control": "F12",
+   "trick": "T5",
+   "kind": "test",
+   "ref": "tests/test_reaudit8_counterexamples.py::R101F12Tests.test_auditor_unrelated_x_conversion_with_the_identical_message"
+  },
+  {
+   "control": "F12",
+   "trick": "T6",
+   "kind": "test",
+   "ref": "B2Tests.test_driver_raising_the_exact_message_without_converting_fails"
+  },
+  {
+   "control": "F13",
+   "trick": "T1",
+   "kind": "test",
+   "ref": "F13Tests.test_F13_T1_T6_always_pass_checker_without_probes_fails"
+  },
+  {
+   "control": "F13",
+   "trick": "T2",
+   "kind": "test",
+   "ref": "T2LocalCopyTests.test_F13_T2_binds_production_code"
+  },
+  {
+   "control": "F13",
+   "trick": "T3",
+   "kind": "test",
+   "ref": "F13Tests.test_F13_T3_loosened_probe_results_fail"
+  },
+  {
+   "control": "F13",
+   "trick": "T4",
+   "kind": "test",
+   "ref": "F13Tests.test_F13_T1_T6_always_pass_checker_without_probes_fails"
+  },
+  {
+   "control": "F13",
+   "trick": "T5",
+   "kind": "reason",
+   "ref": "the control's pass condition does not depend on the order of events or rows (two independent calls on fresh copies)"
+  },
+  {
+   "control": "F13",
+   "trick": "T6",
+   "kind": "test",
+   "ref": "F13Tests.test_F13_T1_T6_always_pass_checker_without_probes_fails"
+  },
+  {
+   "control": "F14",
+   "trick": "T1",
+   "kind": "test",
+   "ref": "F14Tests.test_F14_T1_substitute_export_with_a_different_hash_fails"
+  },
+  {
+   "control": "F14",
+   "trick": "T2",
+   "kind": "test",
+   "ref": "T2LocalCopyTests.test_F14_T2_binds_production_code"
+  },
+  {
+   "control": "F14",
+   "trick": "T3",
+   "kind": "reason",
+   "ref": "the control compares no message or diagnostic string (top module and ports are compared as values)"
+  },
+  {
+   "control": "F14",
+   "trick": "T4",
+   "kind": "test",
+   "ref": "F14Tests.test_F14_T4_empty_interfaces_are_not_a_pass"
+  },
+  {
+   "control": "F14",
+   "trick": "T5",
+   "kind": "reason",
+   "ref": "port order is recorded (port_order_same_as_rtl) but the pass condition compares port sets (A-052, approved under D-009); a reordering of the same ports is not a defect under that reading"
+  },
+  {
+   "control": "F14",
+   "trick": "T6",
+   "kind": "test",
+   "ref": "F14Tests.test_F14_T6_changed_port_width_fails"
+  },
+  {
+   "control": "F15",
+   "trick": "T1",
+   "kind": "test",
+   "ref": "tests/test_reaudit6_counterexamples.py::C06F15Tests.test_auditor_wrong_mutant_ids"
+  },
+  {
+   "control": "F15",
+   "trick": "T2",
+   "kind": "test",
+   "ref": "T2LocalCopyTests.test_F15_T2_binds_production_code"
+  },
+  {
+   "control": "F15",
+   "trick": "T3",
+   "kind": "reason",
+   "ref": "the control compares no message or diagnostic string (classes and subtypes are compared to the openvef.pairs constants)"
+  },
+  {
+   "control": "F15",
+   "trick": "T4",
+   "kind": "test",
+   "ref": "F15Tests.test_F15_T4_empty_ledger_fails"
+  },
+  {
+   "control": "F15",
+   "trick": "T5",
+   "kind": "test",
+   "ref": "tests/test_reaudit7_counterexamples.py::R303F15Tests.test_auditor_rotated_classes_within_a_slot"
+  },
+  {
+   "control": "F15",
+   "trick": "T6",
+   "kind": "test",
+   "ref": "F15Tests.test_F15_T6_hard_coded_ledger_classes_fail"
+  },
+  {
+   "control": "F17",
+   "trick": "T1",
+   "kind": "test",
+   "ref": "tests/test_reaudit8_counterexamples.py::R302F17Tests.test_auditor_whole_f17_with_a_crashing_always_pass_in_the_zero_exposure_stream"
+  },
+  {
+   "control": "F17",
+   "trick": "T2",
+   "kind": "test",
+   "ref": "T2LocalCopyTests.test_F17_T2_binds_production_code"
+  },
+  {
+   "control": "F17",
+   "trick": "T3",
+   "kind": "reason",
+   "ref": "the control compares no message or diagnostic string (verdicts are the three literal values PASS, FAIL, ERROR from the harness)"
+  },
+  {
+   "control": "F17",
+   "trick": "T4",
+   "kind": "test",
+   "ref": "F17Tests.test_F17_T4_empty_corpus_is_not_a_pass"
+  },
+  {
+   "control": "F17",
+   "trick": "T5",
+   "kind": "test",
+   "ref": "tests/test_reaudit7_counterexamples.py::R304F17Tests.test_positive_r2_01_mutant_only_disagreement_through_the_real_evaluator"
+  },
+  {
+   "control": "F17",
+   "trick": "T6",
+   "kind": "test",
+   "ref": "F17Tests.test_F17_T6_one_hard_coded_verdict_for_every_role_cannot_pass_all_obligations"
+  }
+ ]
+}

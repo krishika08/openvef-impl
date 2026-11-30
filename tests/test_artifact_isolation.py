@@ -555,8 +555,8 @@ class StaticSeparationTests(unittest.TestCase):
                      and n.func.id in ("exec", "eval")]
             if path.name == "artifact_worker.py":
                 self.assertEqual(len(calls), 1)
-            elif path.name == "sim_cocotb.py":  # the design pack's legal-input predicate, not an artifact
-                self.assertEqual(len(calls), 1)
+            elif path.name == "vectors.py":  # the design pack's legal-input predicate, not an artifact (moved from
+                self.assertEqual(len(calls), 1)  # sim_cocotb.py unchanged under D-051 B1)
             else:
                 self.assertEqual(calls, [], path.name)
 

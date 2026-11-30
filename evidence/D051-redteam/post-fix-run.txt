@@ -1,0 +1,86 @@
+D-051 item 3: tests/test_redteam_d051.py (SHA-256 413f5a40cc5d4b075f22b6b972ed42379fac8a50b49e68a461cfd185384d8971) run with unittest -v on the code AFTER the D-051 fixes (working tree on f2e615c with the D-051 changes, committed next). Host .venv CPython 3.11.18; development run, not evidence. Recorded 2026-11-30T07:24:00Z.
+
+test_F10_counterfactual_decision_that_is_not_a_valid_vector_fails (test_redteam_d051.B1Tests.test_F10_counterfactual_decision_that_is_not_a_valid_vector_fails) ... ok
+test_F10_positive (test_redteam_d051.B1Tests.test_F10_positive) ... ok
+test_F2_illegal_protocol_state_under_the_predicate_fails (test_redteam_d051.B1Tests.test_F2_illegal_protocol_state_under_the_predicate_fails) ... ok
+test_F2_replay_without_validator_verdicts_fails (test_redteam_d051.B1Tests.test_F2_replay_without_validator_verdicts_fails)
+T1/T2: a substitute replay that returns decisions but no production-validator verdicts. ... ok
+test_F2_replayed_vector_of_the_wrong_width_fails (test_redteam_d051.B1Tests.test_F2_replayed_vector_of_the_wrong_width_fails) ... ok
+test_F2_replayed_vector_with_an_extra_key_fails (test_redteam_d051.B1Tests.test_F2_replayed_vector_with_an_extra_key_fails) ... ok
+test_F2_replayed_vector_with_an_x_symbol_fails (test_redteam_d051.B1Tests.test_F2_replayed_vector_with_an_x_symbol_fails) ... ok
+test_F2_validator_sees_the_design_and_the_call_outputs (test_redteam_d051.B1Tests.test_F2_validator_sees_the_design_and_the_call_outputs) ... ok
+test_driver_raising_the_exact_message_without_converting_fails (test_redteam_d051.B2Tests.test_driver_raising_the_exact_message_without_converting_fails)
+T6: a driver that raises the expected message itself (hard-coded), without int(almost_full, 2). ... ok
+test_exact_message_attributes (test_redteam_d051.B2Tests.test_exact_message_attributes) ... ok
+test_near_miss_event_messages_fail (test_redteam_d051.B2Tests.test_near_miss_event_messages_fail) ... ok
+test_near_miss_replay_messages_fail (test_redteam_d051.B2Tests.test_near_miss_replay_messages_fail) ... ok
+test_the_same_near_miss_in_the_event_and_the_replay_fails (test_redteam_d051.B2Tests.test_the_same_near_miss_in_the_event_and_the_replay_fails)
+B2's discriminating case: the event and the replayed error agree with each other on a near-miss message, so ... ok
+test_reference_failing_a_raw_only_case_fails (test_redteam_d051.B3Tests.test_reference_failing_a_raw_only_case_fails) ... ok
+test_reference_inconsistent_on_a_raw_only_case_fails (test_redteam_d051.B3Tests.test_reference_inconsistent_on_a_raw_only_case_fails) ... ok
+test_reference_positive (test_redteam_d051.B3Tests.test_reference_positive) ... ok
+test_reference_without_raw_only_cases_is_not_exercised_there (test_redteam_d051.B3Tests.test_reference_without_raw_only_cases_is_not_exercised_there) ... ok
+test_F11_T1_substitute_loop_driver_that_errors_instead_of_hanging_fails (test_redteam_d051.F11Tests.test_F11_T1_substitute_loop_driver_that_errors_instead_of_hanging_fails) ... ok
+test_F11_T4_empty_cap_trace_fails (test_redteam_d051.F11Tests.test_F11_T4_empty_cap_trace_fails) ... ok
+test_F11_T5_cap_row_before_the_end_fails (test_redteam_d051.F11Tests.test_F11_T5_cap_row_before_the_end_fails) ... ok
+test_F13_T1_T6_always_pass_checker_without_probes_fails (test_redteam_d051.F13Tests.test_F13_T1_T6_always_pass_checker_without_probes_fails) ... ok
+test_F13_T3_loosened_probe_results_fail (test_redteam_d051.F13Tests.test_F13_T3_loosened_probe_results_fail) ... ok
+test_F13_T3_wrong_probe_code_is_not_counted (test_redteam_d051.F13Tests.test_F13_T3_wrong_probe_code_is_not_counted) ... ok
+test_F14_T1_substitute_export_with_a_different_hash_fails (test_redteam_d051.F14Tests.test_F14_T1_substitute_export_with_a_different_hash_fails) ... ok
+test_F14_T4_empty_interfaces_are_not_a_pass (test_redteam_d051.F14Tests.test_F14_T4_empty_interfaces_are_not_a_pass) ... ok
+test_F14_T6_changed_port_width_fails (test_redteam_d051.F14Tests.test_F14_T6_changed_port_width_fails) ... ok
+test_F15_T4_empty_ledger_fails (test_redteam_d051.F15Tests.test_F15_T4_empty_ledger_fails) ... ok
+test_F15_T6_hard_coded_ledger_classes_fail (test_redteam_d051.F15Tests.test_F15_T6_hard_coded_ledger_classes_fail) ... ok
+test_F17_T4_empty_corpus_is_not_a_pass (test_redteam_d051.F17Tests.test_F17_T4_empty_corpus_is_not_a_pass) ... ok
+test_F17_T6_one_hard_coded_verdict_for_every_role_cannot_pass_all_obligations (test_redteam_d051.F17Tests.test_F17_T6_one_hard_coded_verdict_for_every_role_cannot_pass_all_obligations) ... ok
+test_F1_T1_nondeterministic_substitute_driver_fails (test_redteam_d051.F1Tests.test_F1_T1_nondeterministic_substitute_driver_fails) ... ok
+test_F1_T3_non_pass_verdict_fails (test_redteam_d051.F1Tests.test_F1_T3_non_pass_verdict_fails) ... ok
+test_F1_T4_zero_rows_fails (test_redteam_d051.F1Tests.test_F1_T4_zero_rows_fails) ... ok
+test_F1_T6_hard_coded_checker_verdict_still_needs_identical_traces (test_redteam_d051.F1Tests.test_F1_T6_hard_coded_checker_verdict_still_needs_identical_traces) ... ok
+test_F3_T4_no_driver_decision_fails (test_redteam_d051.F3Tests.test_F3_T4_no_driver_decision_fails) ... ok
+test_F3_T4_zero_rows_fails (test_redteam_d051.F3Tests.test_F3_T4_zero_rows_fails) ... ok
+test_F3_T5_masked_divergence_in_the_first_next_input_divergence_row_fails (test_redteam_d051.F3Tests.test_F3_T5_masked_divergence_in_the_first_next_input_divergence_row_fails) ... ok
+test_F3_positive (test_redteam_d051.F3Tests.test_F3_positive) ... ok
+test_F4_T6_hard_coded_agreement_needs_a_valid_replay (test_redteam_d051.F4F5Tests.test_F4_T6_hard_coded_agreement_needs_a_valid_replay) ... ok
+test_F5_T1_substitute_mutant_with_a_masked_divergence_fails (test_redteam_d051.F4F5Tests.test_F5_T1_substitute_mutant_with_a_masked_divergence_fails) ... ok
+test_matrix_is_complete (test_redteam_d051.MatrixTests.test_matrix_is_complete) ... ok
+test_F10_T5_next_input_divergence_after_the_raw_divergence_is_no_tie (test_redteam_d051.PairTrickTests.test_F10_T5_next_input_divergence_after_the_raw_divergence_is_no_tie) ... ok
+test_F12_T1_substitute_driver_that_raises_without_x_fails (test_redteam_d051.PairTrickTests.test_F12_T1_substitute_driver_that_raises_without_x_fails) ... ok
+test_F6_T1_always_pass_substitute_in_the_correct_checker_slot_fails (test_redteam_d051.PairTrickTests.test_F6_T1_always_pass_substitute_in_the_correct_checker_slot_fails) ... ok
+test_F6_T6_one_hard_coded_class_for_all_three_cases_fails (test_redteam_d051.PairTrickTests.test_F6_T6_one_hard_coded_class_for_all_three_cases_fails) ... ok
+test_F7_T1_substitute_mutant_with_a_masked_divergence_is_not_a_pass (test_redteam_d051.PairTrickTests.test_F7_T1_substitute_mutant_with_a_masked_divergence_is_not_a_pass) ... ok
+test_F7_T6_hard_coded_detection_is_not_the_stricter_class (test_redteam_d051.PairTrickTests.test_F7_T6_hard_coded_detection_is_not_the_stricter_class) ... ok
+test_F9_T1_substitute_seeded_driver_that_errors_fails (test_redteam_d051.PairTrickTests.test_F9_T1_substitute_seeded_driver_that_errors_fails) ... ok
+test_F9_T5_next_input_divergence_before_raw_in_the_seeded_pair_fails (test_redteam_d051.PairTrickTests.test_F9_T5_next_input_divergence_before_raw_in_the_seeded_pair_fails) ... ok
+test_F10_T4_no_mutant_of_the_role_is_not_a_pass (test_redteam_d051.PairVacuousTests.test_F10_T4_no_mutant_of_the_role_is_not_a_pass) ... ok
+test_F12_T4_no_mutant_of_the_role_is_not_a_pass (test_redteam_d051.PairVacuousTests.test_F12_T4_no_mutant_of_the_role_is_not_a_pass) ... ok
+test_F4_T4_no_mutant_of_the_role_is_not_a_pass (test_redteam_d051.PairVacuousTests.test_F4_T4_no_mutant_of_the_role_is_not_a_pass) ... ok
+test_F5_T4_no_mutant_of_the_role_is_not_a_pass (test_redteam_d051.PairVacuousTests.test_F5_T4_no_mutant_of_the_role_is_not_a_pass) ... ok
+test_F6_T4_no_mutant_of_the_role_is_not_a_pass (test_redteam_d051.PairVacuousTests.test_F6_T4_no_mutant_of_the_role_is_not_a_pass) ... ok
+test_F7_T4_no_mutant_of_the_role_is_not_a_pass (test_redteam_d051.PairVacuousTests.test_F7_T4_no_mutant_of_the_role_is_not_a_pass) ... ok
+test_F8_T4_no_mutant_of_the_role_is_not_a_pass (test_redteam_d051.PairVacuousTests.test_F8_T4_no_mutant_of_the_role_is_not_a_pass) ... ok
+test_F9_T4_no_mutant_of_the_role_is_not_a_pass (test_redteam_d051.PairVacuousTests.test_F9_T4_no_mutant_of_the_role_is_not_a_pass) ... ok
+test_F10_T2_binds_production_code (test_redteam_d051.T2LocalCopyTests.test_F10_T2_binds_production_code) ... ok
+test_F11_T2_binds_production_code (test_redteam_d051.T2LocalCopyTests.test_F11_T2_binds_production_code) ... ok
+test_F12_T2_binds_production_code (test_redteam_d051.T2LocalCopyTests.test_F12_T2_binds_production_code) ... ok
+test_F13_T2_binds_production_code (test_redteam_d051.T2LocalCopyTests.test_F13_T2_binds_production_code) ... ok
+test_F14_T2_binds_production_code (test_redteam_d051.T2LocalCopyTests.test_F14_T2_binds_production_code) ... ok
+test_F15_T2_binds_production_code (test_redteam_d051.T2LocalCopyTests.test_F15_T2_binds_production_code) ... ok
+test_F17_T2_binds_production_code (test_redteam_d051.T2LocalCopyTests.test_F17_T2_binds_production_code) ... ok
+test_F1_T2_binds_production_code (test_redteam_d051.T2LocalCopyTests.test_F1_T2_binds_production_code) ... ok
+test_F2_T2_binds_production_code (test_redteam_d051.T2LocalCopyTests.test_F2_T2_binds_production_code) ... ok
+test_F3_T2_binds_production_code (test_redteam_d051.T2LocalCopyTests.test_F3_T2_binds_production_code) ... ok
+test_F4_T2_binds_production_code (test_redteam_d051.T2LocalCopyTests.test_F4_T2_binds_production_code) ... ok
+test_F5_T2_binds_production_code (test_redteam_d051.T2LocalCopyTests.test_F5_T2_binds_production_code) ... ok
+test_F6_T2_binds_production_code (test_redteam_d051.T2LocalCopyTests.test_F6_T2_binds_production_code) ... ok
+test_F7_T2_binds_production_code (test_redteam_d051.T2LocalCopyTests.test_F7_T2_binds_production_code) ... ok
+test_F8_T2_binds_production_code (test_redteam_d051.T2LocalCopyTests.test_F8_T2_binds_production_code) ... ok
+test_F9_T2_binds_production_code (test_redteam_d051.T2LocalCopyTests.test_F9_T2_binds_production_code) ... ok
+test_production_vector_validator_is_shared_not_copied (test_redteam_d051.T2LocalCopyTests.test_production_vector_validator_is_shared_not_copied)
+B1: sim_cocotb.py imports vector_reason from vectors.py and defines none; the replay task calls vectors. ... ok
+test_run_controls_defines_no_production_function (test_redteam_d051.T2LocalCopyTests.test_run_controls_defines_no_production_function) ... ok
+
+----------------------------------------------------------------------
+Ran 75 tests in 0.645s
+
+OK

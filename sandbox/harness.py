@@ -125,8 +125,39 @@ def task_checker(request: dict) -> dict:
     return classify_return(value)
 
 
-def _replay(driver_source: str, seed: int, steps: list) -> dict:
-    """One replay in a fresh artifact process: create_driver(seed), then `step` per [cycle_index, outputs]."""
+def _vector_reasons(design: dict | None, steps: list, values: list) -> list | None:
+    """D-051 B1: each replayed decision judged by the production validator (vectors.vector_reason, the function the
+    simulator uses before driving a vector), with the design's input widths, legal-input predicate and port manifest and
+    the outputs given in that call; None for COMPLETE or a valid vector, else the reason. None if no design was given."""
+    if design is None:
+        return None
+    import vectors
+    predicate = vectors.load_predicate(design.get("legal_input_predicate"))
+    out = []
+    for (cycle_index, outputs), value in zip(steps, values):
+        if isinstance(value, str) and value == "COMPLETE":
+            out.append(None)
+            continue
+        try:
+            out.append(vectors.vector_reason(value, design["input_ports"], predicate, dict(outputs),
+                                             design.get("driver_vector_keys")))
+        except vectors.PredicateError as exc:
+            out.append(f"PREDICATE_ERROR: {exc}")
+    return out
+
+
+def _replay(driver_source: str, seed: int, steps: list, design: dict | None = None) -> dict:
+    """One replay in a fresh artifact process: create_driver(seed), then `step` per [cycle_index, outputs]. With
+    `design`, every returned decision is also validated by the production vector validator (D-051 B1)."""
+    out = _replay_values(driver_source, seed, steps)
+    if "values" in out:
+        reasons = _vector_reasons(design, steps, out["values"])
+        if reasons is not None:
+            out["vector_reasons"] = reasons
+    return out
+
+
+def _replay_values(driver_source: str, seed: int, steps: list) -> dict:
     values: list = []
     with ArtifactProcess() as artifact:
         rejected = construct(artifact, driver_source, seed)
@@ -151,9 +182,10 @@ def task_replay_steps(request: dict) -> dict:
     so the driver's state at each call is what the same sequence of calls gives it. The decisions are the artifact's own
     return values, read through the worker protocol by this harness process, in which no artifact code runs; the
     evaluator compares them. A replay stops at the first raise and reports its class and message (self-reported)."""
+    design = request.get("design")
     if "replays" in request:
-        return {"replays": [_replay(request["driver_source"], request["seed"], s) for s in request["replays"]]}
-    return _replay(request["driver_source"], request["seed"], request["steps"])
+        return {"replays": [_replay(request["driver_source"], request["seed"], s, design) for s in request["replays"]]}
+    return _replay(request["driver_source"], request["seed"], request["steps"], design)
 
 
 def task_simulate(request: dict) -> dict:

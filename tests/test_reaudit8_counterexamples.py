@@ -25,9 +25,26 @@ from openvef.stage_map import CheckerOutcome  # noqa: E402
 
 OUT, IN, NXT = "outputs_after_edge_n", "inputs_consumed_at_edge_n", "next_inputs_scheduled_for_edge_n_plus_1"
 DESIGN = {"reset_sequence": [{"wr_en": "0"}, {"wr_en": "0"}], "held_inputs": {}, "input_ports": {"wr_en": 1},
+          "legal_input_predicate": "ALL_INPUTS_LEGAL",  # D-051 B1: the validator needs a predicate
           "cycle_cap": 64}
 CTX = {"metadata": {"design_id": "d"}, "null": DESIGN, "rtl": DESIGN, "mask": [], "provisional": [],
        "cleared": ["cleared under DEV-001 (non-independent review saved)"], "record": {"file_sha256": {}}}
+
+
+def production_reasons(design, steps, values):
+    """sandbox/harness.py _vector_reasons, run in-process on the real sandbox/vectors.py (D-051 B1)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("openvef_sandbox_vectors", REPO / "sandbox" / "vectors.py")
+    vectors = importlib.util.module_from_spec(spec)
+    saved, sys.dont_write_bytecode = sys.dont_write_bytecode, True  # never write a __pycache__ into sandbox/ (guard)
+    try:
+        spec.loader.exec_module(vectors)
+    finally:
+        sys.dont_write_bytecode = saved
+    predicate = vectors.load_predicate(design.get("legal_input_predicate"))
+    return [None if v == "COMPLETE" else vectors.vector_reason(v, design["input_ports"], predicate, dict(o),
+                                                                design.get("driver_vector_keys"))
+            for (_, o), v in zip(steps, values)]
 
 
 class FakeHarness:
@@ -52,6 +69,10 @@ class FakeHarness:
             result = {"replays": [self._one(request["driver_source"], s) for s in request["replays"]]}
         else:
             result = self._one(request["driver_source"], request["steps"])
+        if "design" in request:  # D-051 B1: the real production validator (sandbox/vectors.py), as the harness calls it
+            for rep, steps in zip(result.get("replays", [result]), request.get("replays", [request.get("steps")])):
+                if "values" in rep:
+                    rep["vector_reasons"] = production_reasons(request["design"], steps, rep["values"])
         return SimpleNamespace(timed_out=False, result=result, returncode=0)
 
 

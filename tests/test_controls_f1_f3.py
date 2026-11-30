@@ -22,7 +22,8 @@ from openvef.stage_map import CheckerOutcome  # noqa: E402
 from openvef.trace import ROW_KEYS  # noqa: E402
 
 SLOTS = json.loads((REPO / "design" / "fifo" / "controls" / "slots.json").read_text(encoding="utf-8"))
-CTX = {"null": {"n": 1}, "rtl": {"r": 1}, "mask": None, "metadata": {"design_id": "x"},
+# D-051: F3 reads the reset release from the null design
+CTX = {"null": {"n": 1, "reset_sequence": [{}]}, "rtl": {"r": 1}, "mask": None, "metadata": {"design_id": "x"},
        "provisional": ["DRAFT materials"], "cleared": [{"label": "cleared under DEV-001 (non-independent review saved)"}],
        "record": {"file_sha256": {}}}
 L334 = {"t_timeout_s": 2.0, "median_s": 0.1, "wall_times_s": [0.1, 0.1, 0.1]}

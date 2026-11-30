@@ -126,7 +126,12 @@ def run_f14() -> dict:
     provisional, approvals = reading_status("A-052", "A-052 (port comparison) decided by Claude, approval absent or bytes changed")
     if not {"C1", "C2"} <= set(fr["frozen"]):
         provisional.insert(0, "RTL or null-netlist export script not frozen, or changed since the freeze (C1, C2)")
-    return {"status": rec.pop("status"), "provisional": provisional, "approvals": approvals, "details": rec}
+    # D-051 red-team (T4): equal port lists prove nothing when they are empty; F14 needs the RTL to have ports
+    status = rec.pop("status")
+    exercised = bool((rec.get("rtl_interface") or {}).get("ports"))
+    rec["exercised"] = exercised
+    return {"status": status if exercised else "FAIL", "provisional": provisional, "approvals": approvals,
+            "details": rec}
 
 
 def run_f15(baseline: Path) -> dict:
@@ -276,7 +281,12 @@ def run_f3(baseline: Path) -> dict:
         rows[target] = r["rows"]
     _null_xz(rows["null"])
     failure = compare_runs(rows["rtl"], rows["null"], mask=sim_context()["mask"])
-    return {"status": "PASS" if failure is None else "FAIL", **base,
+    # D-051 red-team (T4): the comparison is vacuous without rows and driver decisions to compare; F3 needs both runs
+    # to have the same number of rows and at least one driver decision (a scheduled vector at or after reset release)
+    release = len(sim_context()["null"]["reset_sequence"]) - 1
+    exercised = (bool(rows["null"]) and len(rows["rtl"]) == len(rows["null"])
+                 and any(r[NEXT] is not None for r in rows["null"][release:]))
+    return {"status": "PASS" if failure is None and exercised else "FAIL", **base, "exercised": exercised,
             "details": {**first_rows(rows["rtl"], rows["null"]), "rows": len(rows["null"]),
                         "comparison_failure": None if failure is None else _failure_dict(failure)}}
 
@@ -592,19 +602,35 @@ def _flip(value: str) -> str | None:
     return "".join("1" if c == "0" else "0" for c in value)
 
 
-def replays(source: str, step_lists: list, timeout_s: float) -> list[dict]:
+def replays(source: str, step_lists: list, timeout_s: float, design: dict | None = None) -> list[dict]:
     """D-047: run each step list in its own fresh artifact process (harness task replay_steps, one container). Returns
     one result per list ({"values": [...]} with optional "raised"/"message", or a factory rejection); on a timeout or a
     missing result, each entry is {"harness": <reason>}."""
     if not step_lists:
         return []
-    r = sandbox_mod.run_harness({"task": "replay_steps", "driver_source": source, "seed": SEED, "replays": step_lists},
-                                timeout_s * max(1, len(step_lists)))
+    request = {"task": "replay_steps", "driver_source": source, "seed": SEED, "replays": step_lists}
+    if design is not None:  # D-051 B1: the harness validates every replayed decision with the production validator
+        request["design"] = {k: design.get(k) for k in VALIDATION_KEYS}
+    r = sandbox_mod.run_harness(request, timeout_s * max(1, len(step_lists)))
     got = (r.result or {}).get("replays") if not r.timed_out else None
     if not isinstance(got, list) or len(got) != len(step_lists):
         reason = "timeout" if r.timed_out else f"no replay result (exit {r.returncode})"
         return [{"harness": reason} for _ in step_lists]
     return got
+
+
+# D-051 B1: the design fields the production vector validator reads (sandbox/vectors.py, as sandbox/sim_cocotb.py calls it)
+VALIDATION_KEYS = ("input_ports", "legal_input_predicate", "driver_vector_keys")
+
+
+def vectors_valid(rep: dict) -> tuple[bool, list]:
+    """D-051 B1: (every replayed decision valid under the production validator, the reasons). A replay without the
+    validator's verdicts is not valid: the check cannot be shown to have run."""
+    reasons = rep.get("vector_reasons")
+    values = rep.get("values")
+    if not isinstance(reasons, list) or not isinstance(values, list) or len(reasons) != len(values):
+        return False, ["no production-validator verdicts returned"]
+    return all(r is None for r in reasons), [r for r in reasons if r is not None]
 
 
 def recorded_steps(rows: list, release: int, upto: int) -> list:
@@ -645,13 +671,15 @@ def f2_counterfactual(source: str, result: dict, design: dict, out_port: str, in
     lists = [recorded_steps(rows, release, last + 1)]
     for k in checked:
         lists.append(recorded_steps(rows, release, k) + [[k - release, {**rows[k][OUTPUTS], out_port: _flip(rows[k][OUTPUTS][out_port])}]])
-    got = replays(source, lists, timeout_s)
+    got = replays(source, lists, timeout_s, design)
     base = got[0]
     base_values = base.get("values")
     base_bad = (reproduces(base_values, rows, release, held) if isinstance(base_values, list)
                 and len(base_values) == len(lists[0]) and not base.get("raised") else None)
-    baseline = {"calls": len(lists[0]), "not_reproduced_rows": base_bad,
-                "ok": base_bad == [], **({k: v for k, v in base.items() if k != "values"} if base_bad is None else {})}
+    base_valid, base_reasons = vectors_valid(base)
+    baseline = {"calls": len(lists[0]), "not_reproduced_rows": base_bad, "vectors_valid": base_valid,
+                "invalid_vector_reasons": base_reasons, "ok": base_bad == [] and base_valid,
+                **({k: v for k, v in base.items() if k not in ("values", "vector_reasons")} if base_bad is None else {})}
     out = []
     for k, rep in zip(checked, got[1:]):
         flipped = _flip(rows[k][OUTPUTS][out_port])
@@ -663,9 +691,10 @@ def f2_counterfactual(source: str, result: dict, design: dict, out_port: str, in
         else:
             prior_bad = reproduces(values[:-1], rows, release, held)
             final = values[-1]
-            rec.update(prior_not_reproduced_rows=prior_bad,
+            valid, reasons = vectors_valid(rep)  # D-051 B1: the counterfactual decision too must be a valid vector
+            rec.update(prior_not_reproduced_rows=prior_bad, vectors_valid=valid, invalid_vector_reasons=reasons,
                        counterfactual_input=final.get(in_port) if isinstance(final, dict) else final,
-                       ok=not prior_bad and isinstance(final, dict) and final.get(in_port) == flipped)
+                       ok=not prior_bad and valid and isinstance(final, dict) and final.get(in_port) == flipped)
         out.append(rec)
     return {"baseline": baseline, "rows_challenged": len(out), "decision_rows_eligible": len(checked),
             "failed_rows": [r["row"] for r in out if not r["ok"]], "rows": out,
@@ -946,7 +975,7 @@ def f10_counterfactual(source: str, cap: dict, tie: int, timeout_s: float) -> di
             continue
         base_steps = recorded_steps(rows, release, tie + 1)
         cf_steps = recorded_steps(rows, release, tie) + [[tie - release, {**rows[tie][OUTPUTS], "full": flipped}]]
-        base, cf = replays(source, [base_steps, cf_steps], timeout_s)
+        base, cf = replays(source, [base_steps, cf_steps], timeout_s, design)
         bv, cv = base.get("values"), cf.get("values")
         base_ok = (isinstance(bv, list) and len(bv) == len(base_steps) and not base.get("raised")
                    and not reproduces(bv, rows, release, held))
@@ -956,7 +985,11 @@ def f10_counterfactual(source: str, cap: dict, tie: int, timeout_s: float) -> di
                  and not reproduces(cv[:-1], rows, release, held) and isinstance(cv[-1], dict)
                  and {**cv[-1], **held} != rows[tie][NEXT]
                  and (not same_others or {**cv[-1], **held} == orows[tie][NEXT]))
-        sides[side] = {"baseline_reproduced": base_ok, "flipped_full": flipped,
+        base_valid, base_reasons = vectors_valid(base)  # D-051 B1
+        cf_valid, cf_reasons = vectors_valid(cf)
+        base_ok, cf_ok = base_ok and base_valid, cf_ok and cf_valid
+        sides[side] = {"baseline_reproduced": base_ok, "flipped_full": flipped, "vectors_valid": base_valid and cf_valid,
+                       "invalid_vector_reasons": base_reasons + cf_reasons,
                        "counterfactual_decision": cv[-1] if isinstance(cv, list) and cv else None,
                        "recorded_decision": rows[tie][NEXT], "other_run_decision": orows[tie][NEXT],
                        "other_outputs_equal": same_others, "ok": base_ok and cf_ok}
@@ -1064,6 +1097,11 @@ def x_conversion_error(result: dict, source: str | None = None, timeout_s: float
     if not (isinstance(value, str) and "X" in value.upper()) or source is None:
         out["reason"] = "almost_full holds no X at the error row" if source is not None else "no driver source to replay"
         return out
+    # D-051 B2: the run's reported message must be exactly the message int(v, 2) gives for the delivered value v,
+    # computed here by the evaluator; a near-miss (other quoting, whitespace, base, case, truncation) is not it.
+    exact = expected_conversion_message(value)
+    out["exact_message"] = exact
+    out["event_message_exact"] = exact is not None and errors[0].get("exception_message") == exact
     outputs = rows[cycle][OUTPUTS]
     prefix = recorded_steps(rows, release, cycle)
     cases = {f"almost_full={b}": {**outputs, F12_CONVERTED_PORT: b * len(value)} for b in ("0", "1")}
@@ -1076,14 +1114,14 @@ def x_conversion_error(result: dict, source: str | None = None, timeout_s: float
         prior_ok = isinstance(values, list) and len(values) >= len(prefix) and not reproduces(
             values[:len(prefix)], rows, release, held)
         raised = rep.get("raised")
-        if name == "others_valid":
+        if name == "others_valid":  # D-051 B2: the replayed error carries the exact int() message too
             ok = (prior_ok and len(values) == len(prefix) and raised == X_CONVERSION_EXCEPTION
-                  and rep.get("message") == errors[0].get("exception_message"))
+                  and rep.get("message") == exact)
         else:
             ok = prior_ok and raised is None and len(values) == len(prefix) + 1
         checks[name] = {"ok": ok, "earlier_decisions_reproduced": prior_ok, "raised": raised,
                         "message": rep.get("message"), **({"harness": rep["harness"]} if "harness" in rep else {})}
-    out.update(counterfactual=checks, attributable=all(c["ok"] for c in checks.values()))
+    out.update(counterfactual=checks, attributable=out["event_message_exact"] and all(c["ok"] for c in checks.values()))
     return out
 
 
@@ -1239,9 +1277,14 @@ def role_obligations(name: str, ev: dict) -> dict:
     mutant_consistent = _ob(bool(cases), consistent and me["PANEL_ERROR_EVENT"] == 0,
                             "consistent verdicts on every evaluated mutant case, no PANEL_ERROR_EVENT")
     if name == "reference":
+        # D-051 B3: a correct reference checker judges only the masked behaviour, so on every raw-only case (a divergence
+        # only in don't-care positions) it must give two consistent PASS verdicts and raise no stricter-than-mask event
         return {"benign_compatible": compatible,
                 "exposed_all_detected": _ob(bool(exposed), me["misses"] == 0 and me["detections"] == len(exposed),
                                             "every exposed case detected (two consistent FAIL)"),
+                "raw_only_dont_care_pass": _ob(bool(raw_only), all_pass(raw_only)
+                                               and me["PANEL_STRICTER_THAN_MASK_EVENT"] == 0,
+                                               "consistent PASS on every raw-only (don't-care) case, no stricter event"),
                 "mutant_verdicts_consistent": mutant_consistent}
     if name == "always_pass":
         return {"benign_compatible": compatible,
