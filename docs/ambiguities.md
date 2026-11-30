@@ -3114,3 +3114,15 @@ pending. Recorded by Claude Code at Krishika's instruction. Verbatim:
 > MAJOR or MINOR, D-044 applies (AI-audit cleared)."
 
 Recording the outcome under this rule is the owners' act, not Claude's.
+
+## D-053 — This Codespace's 140-minute idle timeout accepted (DECIDED)
+
+**Owner decision by Krishika**, 30 Nov 2026, on a Claude (claude.ai) triage. Takes effect under D-008. Ayush's
+ratification is pending. Recorded by Claude Code at Krishika's instruction. Verbatim:
+
+> "D-053 by Krishika, on Claude (claude.ai) triage: this Codespace (fluffy-space-spork-7v57pxvjww653x445) has a
+> 140-minute idle timeout instead of D-043's 240. Accepted because no single run exceeds about 60 minutes, and the
+> operator interacts with the Codespace at least hourly during long runs."
+
+Checked by Claude Code on 30 Nov 2026 with `gh api /user/codespaces/$CODESPACE_NAME --jq .idle_timeout_minutes`
+(result `140`). Any run cut off by the idle timeout is recorded and rerun.
