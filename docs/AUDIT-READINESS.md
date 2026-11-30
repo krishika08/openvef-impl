@@ -33,6 +33,13 @@ It is a status document: it claims no gate as passed.
   after D-022) ended **CLEARED for D-022**: 0 BLOCKER, 0 MAJOR, 0 MINOR, 11 LIMITATIONs. **D-023:** the AI audit
   sequence #1–#5 is complete with no open BLOCKER or MAJOR; A1-1 and A9-2 are closed as findings; A1-1-L1 (the
   support-table validator is not a semantic proof) and the SELF_REPORTED residual stay disclosed limitations.
+  Re-audits #6 to #9 (D-044 to D-051) ended NOT CLEARED (reports #6 to #8 in [reviews/](reviews/); the #9 report was
+  not preserved, its blockers B1–B3 came from the operator's summary, D-051). **Re-audit #10**
+  ([report](reviews/implementation-reaudit10-gpt6-2026-11-30.md), bundle `591ccb3e…4eec`, release `audit10-591ccb3e`)
+  ended **CLEARED**: 0 BLOCKER, 0 MAJOR, 0 MINOR, 0 PACK, 1 LIMITATION (R4-01, repeat: pinned Python 3.11.18 and Docker
+  not run by the auditor). **D-054:** under D-044 and D-052 the Phase 1 implementation is recorded as **AI-audit
+  cleared**. This is not F18 acceptance, not the L555 (5) human audit and not the L271 mask review; the controls stay
+  AI-written (DEV-005); DEV-001, DEV-002, DEV-004 and DEV-005 stay open.
   Step (5) is still **not marked done**: an AI audit under DEV-002 is not a human independent audit.
 - **Prohibited:** no LLM or provider call has been made by any code, test or script
   (CLAUDE.md hard rule 5). The LLM-call gate, step (6), is closed.
@@ -111,19 +118,17 @@ auditor should weigh them with that in mind.
 Plan: [F1-F17-plan.md](F1-F17-plan.md). Owner-written control artifacts are listed in
 [design/fifo/controls/README.md](../design/fifo/controls/README.md) (D-007).
 
-Latest control run: **`evidence/controls-20261127T052649Z`**, pinned image, commit
-`000f6a9`. It carries the same identity records as an F18 run.
-
-| Status | Controls |
-|---|---|
-| PASS, not provisional | F14 (A-052) and F15 (case table): each rests on a D-009 approval "as decided, without itemised owner review" |
-| BLOCKED_OWNER_ARTIFACTS | F1–F13, F17: each record lists the owner files it is waiting for |
+Latest control run: **`evidence/controls-20261130T152831Z`**, pinned image, commit `3ad0041` (after the D-051 fixes):
+**16 PASS** (F1–F15, F17). Since D-039 the control artifacts are written by Claude Code, so every record carries
+"AI-written (DEV-005)": internal consistency, not independent validation; development run, not F18 evidence. F14 and
+F15 also rest on D-009 approvals "as decided, without itemised owner review". Covered by re-audit #10 (CLEARED, D-054).
+The earlier state (F1–F13, F17 BLOCKED_OWNER_ARTIFACTS, `controls-20261127T052649Z`) is superseded.
 
 **What is built:** the harness components H1–H10.
 - They are unit-tested on synthetic inputs and TEST-ONLY toy designs.
 - The per-control procedures for F1–F13 and F17 are composed and run as the owner files
   arrive (plan step 8).
-- **No control besides F14 and F15 has run.**
+- Since D-039–D-041 all 16 controls run (above).
 
 ## 3. Evidence bundle for the independent implementation auditor
 
@@ -176,7 +181,7 @@ this run is on the pinned one.
 
 | Item | Owner | Reference |
 |---|---|---|
-| **Ayush ratification pending** (the single entry under D-008): Ayush Kumar Singh's agreement to every decision and approval Krishika signed alone, including the freeze package (`a955245`) and every decision recorded as awaiting his confirmation (D-001–D-023, D-024–D-035 including the v1.3.7 adoption and its A1–A11/X14 record, DEV-001, DEV-002, A-001–A-006, A-013, A-014, A-015 case 2, A-042). Under D-008 these take effect now | Ayush | [ambiguities.md](ambiguities.md) D-008; [FREEZE-RECORD-2026-11-24.md](FREEZE-RECORD-2026-11-24.md) |
+| **Ayush ratification pending** (the single entry under D-008): Ayush Kumar Singh's agreement to every decision and approval Krishika signed alone, including the freeze package (`a955245`) and every decision recorded as awaiting his confirmation (D-001–D-023, D-024–D-035 including the v1.3.7 adoption and its A1–A11/X14 record, D-036–D-054 (D-048 retired, D-050), DEV-001, DEV-002, A-001–A-006, A-013, A-014, A-015 case 2, A-042). Under D-008 these take effect now | Ayush | [ambiguities.md](ambiguities.md) D-008; [FREEZE-RECORD-2026-11-24.md](FREEZE-RECORD-2026-11-24.md) |
 | Sign the overlap disclosure note's own owner-signature table (F1 in the package is approved) | owners | [fifo-benchmark-overlap-disclosure-DRAFT.md](fifo-benchmark-overlap-disclosure-DRAFT.md) |
 | Itemised review of the readings approved under D-009 (A-007–A-012, A-013 tie, A-015–A-037, A-039, A-045–A-052, F15 case table): approved as decided, **not** reviewed item by item; A-031 withdrawn (D-012). Optional for the owners | an owner | [READINGS-REVIEW.md](READINGS-REVIEW.md); D-009 |
 | Pack defects PD-01…PD-24 (settle, or accept the interim readings) | owners | [pack-defects.md](pack-defects.md) |
@@ -196,7 +201,7 @@ this run is on the pinned one.
 | Item | Owner | Reference |
 |---|---|---|
 | Independent human mask reviewer: none available (DEV-001). Signing would end the deviation | owners to appoint if one becomes available; must not have authored the templates or the mask | L271; File 21 "Independent reviewer"; package §G |
-| Independent human implementation auditor: none available (DEV-002). Five AI audits (OpenAI GPT-6) are saved in [reviews/](reviews/); the sequence is complete with no open BLOCKER or MAJOR (D-023). Not a human independent audit, so step (5) is not marked done | owners | L555 (5); [DEVIATIONS.md](DEVIATIONS.md) DEV-002; [AUDIT-BRIEF.md](AUDIT-BRIEF.md) |
+| Independent human implementation auditor: none available (DEV-002). AI audits #1–#8 and #10 (OpenAI GPT-6 models) are saved in [reviews/](reviews/) (#9 not preserved); #1–#5 complete with no open BLOCKER or MAJOR (D-023); #10 CLEARED and the Phase 1 implementation recorded as AI-audit cleared (D-054). Not a human independent audit, so step (5) is not marked done | owners | L555 (5); [DEVIATIONS.md](DEVIATIONS.md) DEV-002; [AUDIT-BRIEF.md](AUDIT-BRIEF.md) |
 
 **Human-written work (reserved by CLAUDE.md; Claude does not write it)**
 

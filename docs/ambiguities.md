@@ -3126,3 +3126,40 @@ ratification is pending. Recorded by Claude Code at Krishika's instruction. Verb
 
 Checked by Claude Code on 30 Nov 2026 with `gh api /user/codespaces/$CODESPACE_NAME --jq .idle_timeout_minutes`
 (result `140`). Any run cut off by the idle timeout is recorded and rerun.
+
+## D-054 — Re-audit #10 CLEARED; Phase 1 implementation recorded as AI-audit cleared (DECIDED)
+
+**Owner decision by Krishika**, 30 Nov 2026 (1 Dec 2026 IST), on a Claude (claude.ai) triage. Takes effect under D-008.
+Ayush's ratification is pending; it stays the single entry in AUDIT-READINESS.md. Recorded by Claude Code at Krishika's
+instruction. Verbatim:
+
+> "D-054 by Krishika, on Claude (claude.ai) triage: Re-audit #10 (GPT-6, bundle audit10-591ccb3e) verdict CLEARED: 0
+> BLOCKER, 0 MAJOR, 0 MINOR, 0 PACK, 1 LIMITATION (R4-01, repeat: the auditor could not run pinned Python 3.11.18 or
+> Docker and inspected the pinned records instead). Under D-044 and D-052, the Phase 1 implementation is recorded as
+> AI-audit cleared. Integrity note: the report prints the bundle hash with four transposed characters (…793f9e5f…
+> instead of …793f5e9f…); the operator's Get-FileHash on the uploaded file matched the published hash, so this is
+> recorded as a transcription error in the report. This is not F18 acceptance, not the L555(5) human audit and not the
+> L271 mask review; the controls remain AI-written (DEV-005); DEV-001, DEV-002, DEV-004 and DEV-005 stay open."
+
+**Report.** `docs/reviews/implementation-reaudit10-gpt6-2026-11-30.md`, uploaded by Krishika in `a1da517`, checked by
+Claude Code against the operator's figures (SHA-256 `b8ce125b4ae428ce13b53e884fddc368b4f11ec188d4311ec17a6025f1d0b38b`,
+19,144 bytes: both match) and moved unchanged. The report does not use the brief's header (section 8): it names no
+auditor model or version and has no "Not a Claude model" yes/no line; it says "I did not use Claude to author, execute
+or validate this audit". "GPT-6" above is the operator's statement.
+
+**Integrity of the audited zip (notes by Claude Code).** The operator first uploaded the audited zip itself to the
+repository root as `openvef-audit-bundle (2).zip` (`e19c793`). Its SHA-256 is
+`591ccb3e793f5e9f1072617a8f633158b9404313b8b5678d5458e94775cb4eec` and it is 2,031,672 bytes, byte-identical (`cmp`) to
+`dist/openvef-audit-bundle.zip` and the release asset. That byte-identity supports the operator's Get-FileHash result
+(`591CCB3E…4EEC`) and the reading of the report's `…793f9e5f…` as a transcription error. The duplicate was removed in
+its own commit (`4ea6905`).
+
+**File counts (notes by Claude Code).** The author reported 676 files; the auditor counted 678 files in the zip and 677
+`MANIFEST.sha256` entries. All three are correct and describe different sets. `tools/build_audit_bundle.py` sets
+`BUNDLE-INFO.json` `files` to the number of bundled repository files (676) before it adds its own two files;
+`MANIFEST.sha256` lists those 676 plus `BUNDLE-INFO.json` (677); the zip holds those 677 plus `MANIFEST.sha256`, which
+does not list itself (678). The report says the same of the 678th file. Checked on the published zip: 678 entries, 677
+manifest lines, `files` 676, the only unlisted entry `MANIFEST.sha256`.
+
+Recording the outcome under D-044 and D-052 is the owners' act; this entry records Krishika's decision. It does not mark
+Protocol L555 (5) done (DEV-002) and does not claim F18 passed.
