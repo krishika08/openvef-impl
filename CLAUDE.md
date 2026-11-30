@@ -101,6 +101,10 @@ separate those. Since D-039, tests/test_controls_provenance.py checks the DEV-00
 Claude-authored control files. tools/check_control_file.py runs only File 30's static stages on one control file and
 only reads it.
 
+Owner decision D-049 (Krishika, 30 Nov 2026; docs/ambiguities.md): demo freeze. Tag `demo-2dec-2026` is on `d20e26d`, where
+docs/DEMO-2DEC.md and docs/demo/ were last produced; run the 2 Dec demo from that tag. Until 3 Dec 2026 no work (D-048
+included) modifies docs/DEMO-2DEC.md or docs/demo/ (tests/test_demo_freeze.py).
+
 Disclosure (D-005), carried in docs/assistance-log.md: "The FIFO specification, RTL and
 authoring-packet payloads were drafted by Claude (Anthropic) via Claude Code and reviewed
 and approved by the owners. If any Claude model is among the models evaluated, this is
