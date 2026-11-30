@@ -3062,3 +3062,55 @@ instruction. Verbatim:
 D-048 is therefore not used for any decision in this repository (D-049 records that none of its parts exists). The
 same instruction asked for read-only checks of demo-deck figures against committed evidence; the results are in
 `docs/assistance-log.md` (30 Nov 2026). No code, evidence, demo file or pack file changed.
+
+## D-051 — Fix the four re-audit #9 blockers (DECIDED)
+
+**Owner decision by Krishika**, 30 Nov 2026, on a Claude (claude.ai) triage. Takes effect under D-008. Ayush's
+ratification is pending; it stays the single entry in AUDIT-READINESS.md. Recorded by Claude Code at Krishika's
+instruction. Verbatim:
+
+> "D-051: Fix the four re-audit #9 blockers. The round 9 report was not kept; the blockers come from the operator's
+> triage summary, below. The fixes must be disclosed as derived from that summary.
+>
+> Blockers (operator summary of re-audit #9):
+>  B1. F2 and F10 must validate vectors through the production vector validator, the same code path the evaluator
+>  uses, not a control-local copy or a substitute.
+>  B2. F12 must assert the exact int() error message, plus counterfactuals showing the check fails on near-miss
+>  messages.
+>  B3. F17's reference checker must PASS the raw-only don't-care cases.
+>  (The summary counts 4 blockers; F2 and F10 may have been listed separately. Use re-audits #6–#8 in docs/reviews/ to
+>  interpret each one, and if a blocker can be read two ways, pick the stricter reading and say so.)
+>
+> Work:
+> 1. Write docs/CONTROL-OBLIGATIONS.md. For each control F1–F15 and F17: its pass condition, which production code it
+>    must call, which substitute artifacts or local copies are forbidden, and, for B1–B3, your one-paragraph reading of
+>    the blocker with its source.
+> 2. Fix B1–B3. Also fix docs/traceability.md line 175 ("PD-01 to PD-24" to "PD-01 to PD-26").
+> 3. Red-team every control yourself, using a checklist of tricks: substitute artifact, local copy of production code,
+>    loosened message match, vacuous pass (zero cases run), wrong ordering, a pass that a hard-coded result would also
+>    satisfy. For each control and each trick, record either a counterfactual test that fails when the trick is
+>    applied, or the reason the trick cannot apply. Save it in evidence/D051-redteam/.
+> 4. Rerun F18 on both packs in the pinned image and diff against run-v137-20261129T191846Z and
+>    run-20261129T192043Z. Any change in any outcome is a stop-and-report.
+> 5. Rerun all 16 controls and the container tests in the pinned image.
+> 6. Build the audit10 bundle and AUDIT-BRIEF-10. The brief must say: the round 9 report was not preserved; B1–B3 come
+>    from the operator's summary; the reports for re-audits #6–#8 are included; the D-052 stopping rule; controls are
+>    AI-written (DEV-005). Publish it as a GitHub release.
+> 7. Do not touch docs/DEMO-2DEC.md or docs/demo/ (tests/test_demo_freeze.py must still pass).
+> 8. Log everything in docs/assistance-log.md, commit as author "Claude Code (Anthropic) <noreply@anthropic.com>",
+>    push."
+
+**Provenance.** The re-audit #9 report (bundle `25163348…3eb2`, release `audit9-25163348`) was not preserved and is not
+in this repository. B1–B3 are taken from the operator's triage summary quoted above, not from the report; every fix
+made under D-051 is derived from that summary and is disclosed as such.
+
+## D-052 — Stopping rule for implementation re-audit #10 (DECIDED)
+
+**Owner decision by Krishika**, 30 Nov 2026, set before round 10. Takes effect under D-008. Ayush's ratification is
+pending. Recorded by Claude Code at Krishika's instruction. Verbatim:
+
+> "D-052 (stopping rule, set before round 10): if re-audit #10 finds any new BLOCKER or MAJOR, the loop stops and the
+> Phase 1 controls are recorded as "AI-audited, not cleared", with all findings disclosed. If it finds no BLOCKER,
+> MAJOR or MINOR, D-044 applies (AI-audit cleared)."
+
+Recording the outcome under this rule is the owners' act, not Claude's.
