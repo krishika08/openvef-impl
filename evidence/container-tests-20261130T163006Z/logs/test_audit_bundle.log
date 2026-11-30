@@ -1,0 +1,9 @@
+test_build_commit_is_head (test_audit_bundle.BundleBuildTests.test_build_commit_is_head) ... ok
+test_changed_source_or_evidence_exits_1 (test_audit_bundle.BundleBuildTests.test_changed_source_or_evidence_exits_1) ... ok
+test_dirty_tree_exits_1_and_writes_nothing (test_audit_bundle.BundleBuildTests.test_dirty_tree_exits_1_and_writes_nothing) ... ok
+test_missing_brief_exits_1 (test_audit_bundle.BundleBuildTests.test_missing_brief_exits_1) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.949s
+
+OK

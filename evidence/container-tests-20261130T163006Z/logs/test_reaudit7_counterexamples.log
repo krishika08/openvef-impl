@@ -1,0 +1,41 @@
+test_replay_steps_distinguishes_echo_from_open_loop (test_reaudit7_counterexamples.HarnessSideTests.test_replay_steps_distinguishes_echo_from_open_loop) ... ok
+test_replay_steps_returns_the_driver_exception_message (test_reaudit7_counterexamples.HarnessSideTests.test_replay_steps_returns_the_driver_exception_message) ... ok
+test_auditor_x_on_an_unrelated_port_and_an_unrelated_value_error (test_reaudit7_counterexamples.R101F12Tests.test_auditor_x_on_an_unrelated_port_and_an_unrelated_value_error) ... ok
+test_earlier_x_then_a_later_unrelated_error (test_reaudit7_counterexamples.R101F12Tests.test_earlier_x_then_a_later_unrelated_error) ... ok
+test_positive_conversion_of_the_x_valued_almost_full (test_reaudit7_counterexamples.R101F12Tests.test_positive_conversion_of_the_x_valued_almost_full) ... ok
+test_unrelated_value_error_while_almost_full_is_x (test_reaudit7_counterexamples.R101F12Tests.test_unrelated_value_error_while_almost_full_is_x) ... ok
+test_value_error_without_a_reported_message (test_reaudit7_counterexamples.R101F12Tests.test_value_error_without_a_reported_message) ... ok
+test_also_rejected_by_7_contradictory_reports (test_reaudit7_counterexamples.R102F13Tests.test_also_rejected_by_7_contradictory_reports)
+A probe reported twice with different results; the #7 code already rejected duplicates. ... ok
+test_auditor_empty_denial (test_reaudit7_counterexamples.R102F13Tests.test_auditor_empty_denial) ... ok
+test_empty_unavailable (test_reaudit7_counterexamples.R102F13Tests.test_empty_unavailable) ... ok
+test_malformed_results (test_reaudit7_counterexamples.R102F13Tests.test_malformed_results) ... ok
+test_positive_complete_report (test_reaudit7_counterexamples.R102F13Tests.test_positive_complete_report) ... ok
+test_not_observed_blocked_and_not_wired_exit_non_zero (test_reaudit7_counterexamples.R201ExitStatusThroughMain.test_not_observed_blocked_and_not_wired_exit_non_zero) ... {"out_dir": "/tmp/tmp8m5e3t55/controls-20261130T163337Z", "counts": {"PASS": 15, "NOT_OBSERVED": 1}}
+{"out_dir": "/tmp/tmpkr4rf60f/controls-20261130T163337Z", "counts": {"PASS": 15, "BLOCKED_OWNER_ARTIFACTS": 1}}
+{"out_dir": "/tmp/tmpj3n395hn/controls-20261130T163337Z", "counts": {"PASS": 15, "NOT_WIRED": 1}}
+ok
+test_positive_all_pass_exits_zero (test_reaudit7_counterexamples.R201ExitStatusThroughMain.test_positive_all_pass_exits_zero) ... {"out_dir": "/tmp/tmpsy5z1de3/controls-20261130T163337Z", "counts": {"PASS": 16}}
+ok
+test_auditor_open_loop_driver_matching_a_changing_output (test_reaudit7_counterexamples.R301F2Tests.test_auditor_open_loop_driver_matching_a_changing_output) ... ok
+test_positive_reading_driver (test_reaudit7_counterexamples.R301F2Tests.test_positive_reading_driver) ... ok
+test_auditor_case_masked_divergence_in_the_row_of_the_first_next_input_divergence (test_reaudit7_counterexamples.R302CompareRunsTests.test_auditor_case_masked_divergence_in_the_row_of_the_first_next_input_divergence) ... ok
+test_auditor_case_through_run_f3 (test_reaudit7_counterexamples.R302CompareRunsTests.test_auditor_case_through_run_f3) ... ok
+test_positive_masked_divergence_after_the_first_next_input_divergence_is_not_same_input (test_reaudit7_counterexamples.R302CompareRunsTests.test_positive_masked_divergence_after_the_first_next_input_divergence_is_not_same_input)
+Row 1: an unobserved output `dbg` differs (raw, not masked) and the decisions differ (output-first, valid); ... ok
+test_positive_masked_divergence_before_the_first_next_input_divergence (test_reaudit7_counterexamples.R302CompareRunsTests.test_positive_masked_divergence_before_the_first_next_input_divergence) ... ok
+test_auditor_rotated_classes_within_a_slot (test_reaudit7_counterexamples.R303F15Tests.test_auditor_rotated_classes_within_a_slot) ... ok
+test_positive_unaltered_ledger (test_reaudit7_counterexamples.R303F15Tests.test_positive_unaltered_ledger) ... ok
+test_swapped_np_subtype_only (test_reaudit7_counterexamples.R303F15Tests.test_swapped_np_subtype_only) ... ok
+test_always_fail_checker_in_the_stricter_than_mask_role (test_reaudit7_counterexamples.R304F17Tests.test_always_fail_checker_in_the_stricter_than_mask_role) ... ok
+test_auditor_checker_that_crashes_on_every_mutant_trace_is_not_always_pass (test_reaudit7_counterexamples.R304F17Tests.test_auditor_checker_that_crashes_on_every_mutant_trace_is_not_always_pass) ... ok
+test_empty_exposure_is_na_not_zero_sensitivity (test_reaudit7_counterexamples.R304F17Tests.test_empty_exposure_is_na_not_zero_sensitivity) ... ok
+test_positive_r2_01_mutant_only_disagreement_through_the_real_evaluator (test_reaudit7_counterexamples.R304F17Tests.test_positive_r2_01_mutant_only_disagreement_through_the_real_evaluator)
+R2-01: benign all PASS, one exposed mutant PASS/FAIL: partition stays PANEL_COMPATIBLE (L435), one ... ok
+test_positive_true_always_pass_checker (test_reaudit7_counterexamples.R304F17Tests.test_positive_true_always_pass_checker) ... ok
+test_stream_without_raw_only_cases_does_not_establish_the_stricter_role (test_reaudit7_counterexamples.R304F17Tests.test_stream_without_raw_only_cases_does_not_establish_the_stricter_role) ... ok
+
+----------------------------------------------------------------------
+Ran 29 tests in 3.422s
+
+OK

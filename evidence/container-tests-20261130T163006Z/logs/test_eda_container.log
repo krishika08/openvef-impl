@@ -1,0 +1,19 @@
+test_broker_script_starts_the_eda_container_with_the_fixed_command (test_eda_container.BrokerTests.test_broker_script_starts_the_eda_container_with_the_fixed_command) ... ok
+test_container_test_broker_allows_eda_only_with_its_command (test_eda_container.BrokerTests.test_container_test_broker_allows_eda_only_with_its_command) ... ok
+test_artifact_containers_keep_256m (test_eda_container.FlagsTests.test_artifact_containers_keep_256m) ... ok
+test_eda_command_is_fixed (test_eda_container.FlagsTests.test_eda_command_is_fixed) ... ok
+test_only_memory_differs_from_the_artifact_flags (test_eda_container.FlagsTests.test_only_memory_differs_from_the_artifact_flags) ... ok
+test_changed_flags_file_stops (test_eda_container.FreezeTests.test_changed_flags_file_stops) ... ok
+test_d037_record_unchanged (test_eda_container.FreezeTests.test_d037_record_unchanged) ... ok
+test_miter_settings_carry_the_memory_and_timeout_stays (test_eda_container.FreezeTests.test_miter_settings_carry_the_memory_and_timeout_stays) ... ok
+test_record_verifies_and_is_listed_in_the_addendum (test_eda_container.FreezeTests.test_record_verifies_and_is_listed_in_the_addendum) ... ok
+test_broker_mode_marks_eda_requests (test_eda_container.RefusalTests.test_broker_mode_marks_eda_requests) ... ok
+test_harness_refuses_every_artifact_task_with_eda (test_eda_container.RefusalTests.test_harness_refuses_every_artifact_task_with_eda) ... ok
+test_harness_rejects_unknown_arguments (test_eda_container.RefusalTests.test_harness_rejects_unknown_arguments) ... ok
+test_launcher_refuses_eda_for_other_tasks (test_eda_container.RefusalTests.test_launcher_refuses_eda_for_other_tasks) ... ok
+test_run_yosys_uses_the_eda_container (test_eda_container.RefusalTests.test_run_yosys_uses_the_eda_container) ... ok
+
+----------------------------------------------------------------------
+Ran 14 tests in 0.623s
+
+OK
