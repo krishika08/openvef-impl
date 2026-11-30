@@ -15,7 +15,8 @@ DOCS = ("docs/pack-defects.md", "docs/DEVIATIONS.md", "docs/fifo-owner-checklist
         "docs/fifo-spec-v0.2.md", "docs/fifo-benchmark-overlap-disclosure-DRAFT.md",
         "docs/fifo-frozen-values-proposal-DRAFT.md",
         "docs/OWNER-FREEZE-PACKAGE.md", "docs/AUDIT-READINESS.md", "docs/F1-F17-plan.md",
-        "docs/AUDIT-BRIEF.md", "docs/AUDIT-BRIEF-6.md", "docs/AUDIT-BRIEF-7.md", "docs/AUDIT-BRIEF-8.md", "docs/AUDIT-BRIEF-9.md", "proposals/v1.3.7/PROPOSED-CORRECTIONS-DRAFT.md",
+        "docs/AUDIT-BRIEF.md", "docs/AUDIT-BRIEF-6.md", "docs/AUDIT-BRIEF-7.md", "docs/AUDIT-BRIEF-8.md", "docs/AUDIT-BRIEF-9.md",
+        "docs/AUDIT-BRIEF-10.md", "proposals/v1.3.7/PROPOSED-CORRECTIONS-DRAFT.md",
         "proposals/v1.3.7/CORRECTIONS-v1.3.7-candidate.md")
 QUOTE = re.compile(r'^> \[(?P<file>[0-9]{2}|41/[A-Za-z0-9]+\.json) L(?P<line>[0-9]+)\] "(?P<text>.*)"$')
 
