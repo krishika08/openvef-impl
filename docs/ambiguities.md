@@ -3163,3 +3163,33 @@ manifest lines, `files` 676, the only unlisted entry `MANIFEST.sha256`.
 
 Recording the outcome under D-044 and D-052 is the owners' act; this entry records Krishika's decision. It does not mark
 Protocol L555 (5) done (DEV-002) and does not claim F18 passed.
+
+## D-055 — Phase 1 showcase page on GitHub Pages from an orphan gh-pages branch (DECIDED)
+
+**Owner decision by Krishika**, 1 Dec 2026 IST (30 Nov 2026 UTC), on a Claude (claude.ai) triage. Takes effect under
+D-008. Ayush's ratification is pending; it stays the single entry in AUDIT-READINESS.md. Recorded by Claude Code at
+Krishika's instruction. Verbatim:
+
+> "D-055 by Krishika, on Claude (claude.ai) triage: publish the Phase 1 showcase page on GitHub Pages from an orphan
+> gh-pages branch, leaving main's code, the demo tag and the evidence untouched. Record D-055 verbatim in
+> docs/ambiguities.md.
+>
+> 1. Pull. Verify the uploaded root file index.html: SHA-256
+>    68d5435787ca94279190eeee1b157e5696ed4155b2226684737c132cfe21951e, 56798 bytes. If it differs, stop and report.
+> 2. Create an orphan branch gh-pages containing only index.html (unchanged) and an empty .nojekyll file. Commit as
+>    author "Claude Code (Anthropic) <noreply@anthropic.com>" and push it.
+> 3. On main, remove the root index.html in its own commit (the page lives on gh-pages), then record D-055, log the work
+>    in docs/assistance-log.md, and push. tests/test_demo_freeze.py must still pass.
+> 4. Try to enable Pages: gh api -X POST repos/krishika08/openvef-impl/pages -f "source[branch]=gh-pages" -f
+>    "source[path]=/". If it fails for lack of permission, say so; don't retry.
+> 5. Report the commit hashes and whether Pages is enabled."
+
+**Done by Claude Code (notes).** The upload (`593c833`) was named `index (1).html`, not `index.html`; its content
+matched (SHA-256 `68d5435787ca94279190eeee1b157e5696ed4155b2226684737c132cfe21951e`, 56,798 bytes), so it was published
+as `index.html` byte for byte. Read in full before publishing (the repository is public): no e-mail addresses, no
+network calls from its script, one external resource (Google Fonts). Orphan branch `gh-pages` (`74e778f`, one commit:
+`index.html`, empty `.nojekyll`); root page removed from main in its own commit (`f284e1c`; Ayush had renamed the upload to `index.html` in `a752b4a` meanwhile, so the rebase resolved that rename by the removal D-055 asks for). Enabling Pages
+(`POST repos/krishika08/openvef-impl/pages`) was refused: HTTP 403 "Resource not accessible by integration" (the
+token has no Pages permission); not retried. `GET …/pages` gives 404, so Pages is **not enabled**; an owner can enable
+it under Settings → Pages (branch `gh-pages`, folder `/`). The page is the owners' material; its figures were not
+re-derived beyond the read-through. No code, evidence, the demo tag, `docs/DEMO-2DEC.md` or `docs/demo/` was changed.
