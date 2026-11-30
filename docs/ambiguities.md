@@ -3048,3 +3048,17 @@ at the tag, SHA-256:
 CLAUDE.md. The demo page describes the 26 Nov state (audits #1–#5, 2 controls PASS, 14 blocked); later work
 (D-024 to D-047, audits #6–#8 NOT CLEARED, 16 controls PASS as AI-written DEV-005 controls) is not in it, by this
 freeze. The demo should be run from a checkout of the tag.
+
+## D-050 — Number D-048 retired (DECIDED)
+
+**Owner decision by Krishika**, 30 Nov 2026, on a Claude (claude.ai) triage. Takes effect under D-008. Ayush's
+ratification is pending; it stays the single entry in AUDIT-READINESS.md. Recorded by Claude Code at Krishika's
+instruction. Verbatim:
+
+> "D-050: The number D-048 was assigned in a claude.ai session to the re-audit #9 control fixes. That instruction never
+> reached this repository and no D-048 work exists, so the number is retired. The re-audit #9 fixes will be issued as
+> D-051 once the re-audit #9 report is committed."
+
+D-048 is therefore not used for any decision in this repository (D-049 records that none of its parts exists). The
+same instruction asked for read-only checks of demo-deck figures against committed evidence; the results are in
+`docs/assistance-log.md` (30 Nov 2026). No code, evidence, demo file or pack file changed.
